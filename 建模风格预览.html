@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>低模火线 · 敌人建模风格提案</title>
+<style>
+:root{
+  --bg:#070b10; --panel:#0e161f; --line:#263646; --line2:#344a5c;
+  --text:#d9e6ef; --muted:#7b90a2; --accent:#35e0c8; --gold:#f0c36a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block}
+#wrap{position:relative;z-index:1;max-width:1620px;margin:0 auto;padding:22px 26px 60px}
+header.top{padding:6px 2px 0}
+h1{font-size:21px;letter-spacing:1px}
+h1 span{color:var(--accent)}
+.sub{color:var(--muted);font-size:13px;line-height:1.7;margin-top:6px;max-width:900px}
+.sub b{color:var(--text)}
+#selNow{margin-top:10px;font-size:13px;color:var(--accent);border:1px solid var(--line);display:inline-block;padding:6px 12px;background:rgba(53,224,200,.05)}
+#selNow.none{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px}
+@media(max-width:1180px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;transition:border-color .18s,box-shadow .18s;position:relative}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 14px 44px rgba(53,224,200,.13)}
+.card.sel::before{content:"已选定";position:absolute;top:52px;right:10px;z-index:3;font-size:11px;font-weight:700;color:#06201b;background:var(--accent);padding:3px 8px;letter-spacing:1px}
+.card-h{padding:11px 14px;display:flex;align-items:center;gap:10px;background:rgba(13,20,28,.92)}
+.card-h .idx{font:700 12px/1 Consolas,monospace;color:var(--accent);border:1px solid var(--line2);padding:5px 7px;letter-spacing:1px}
+.card-h .nm{font-weight:700;font-size:15px}
+.card-h .en{font:10.5px Consolas,monospace;color:var(--muted);letter-spacing:1.5px;margin-top:2px}
+.view{height:296px;position:relative;cursor:grab;touch-action:none}
+.view:active{cursor:grabbing}
+.card-i{padding:10px 14px 11px;font-size:12.5px;line-height:1.7;color:var(--muted);background:rgba(10,16,23,.92);flex:1}
+.card-i b{color:var(--text)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:11px;border:1px solid var(--line);padding:2px 8px;color:var(--text);letter-spacing:.5px}
+.tag.hot{color:var(--accent);border-color:rgba(53,224,200,.5)}
+.card-f{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(13,20,28,.92);border-top:1px solid rgba(38,54,70,.45)}
+.eff{font-size:12px;color:var(--muted)}
+.eff b{color:var(--gold)}
+.pick{border:1px solid rgba(53,224,200,.5);color:var(--accent);background:rgba(53,224,200,.07);padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer;letter-spacing:1px}
+.pick:hover{background:rgba(53,224,200,.16)}
+.card.sel .pick{background:var(--accent);color:#06201b;border-color:var(--accent)}
+footer.note{margin-top:22px;color:var(--muted);font-size:12.5px;line-height:1.8;border-top:1px solid var(--line);padding-top:14px;max-width:980px}
+footer.note b{color:var(--text)}
+#nogl{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="nogl">此预览需要 WebGL2(游戏本体同样基于 WebGL2)。请换用新版 Chrome / Edge 打开。</div>
+<div id="wrap">
+  <header class="top">
+    <h1>低模火线 · 敌人建模风格提案 <span>// MODEL DIRECTION PROPOSAL</span></h1>
+    <div class="sub">同一套阵容 —— <b>冲锋兵 · 射手 · 重装兵 · 重装统领(头目)</b>,分别在六种设计语言下重建。<b>拖动旋转、滚轮缩放</b>。
+      选定一个风格后告诉我编号(如「选 C」),我会把该语言统一改造进游戏:敌人模型、武器视图、拾取物与场景装饰,并保持现有行走/攻击/死亡动画兼容。</div>
+    <div id="selNow" class="none">当前未选择 —— 点击卡片右下角按钮选定</div>
+  </header>
+  <main class="grid" id="grid"></main>
+  <footer class="note">
+    <b>为什么现状显丑:</b>现有敌人是纯方块拼装(方块躯干 + 方块头 + 方块四肢),没有轮廓收分、没有装备细节、兵种只靠尺寸区分,远景剪影几乎无法分辨。以下每套方案都保持现有骨架(躯干/头/双臂/双腿可继续做摆臂走路动画)与兵种配色,只更换"零件语言"。<br>
+    <b>说明:</b>各卡片依次为 冲锋兵(左1·红) / 射手(左2·紫) / 重装兵(右2·钢蓝) / 重装统领(右1·棕金,头目体型 1.42x)。地面光环颜色对应兵种核心色。
+  </footer>
+</div>
+<script>
+'use strict';
+const TAU = Math.PI * 2;
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', { antialias: true });
+if (!gl) { document.getElementById('nogl').style.display = 'flex'; throw new Error('no webgl2'); }
+
+/* ================= 数学 ================= */
+function m4mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  return o;
+}
+function m4persp(fov, asp, n, f) {
+  const t = 1 / Math.tan(fov / 2);
+  return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0];
+}
+function m4lookAt(e, c) {
+  let zx = e[0] - c[0], zy = e[1] - c[1], zz = e[2] - c[2];
+  let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = zz, xy = 0, xz = -zx; // up=(0,1,0) 叉积简化
+  l = Math.hypot(xx, xy, xz) || 1; xx /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+    -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1];
+}
+function m4trs(p, r, s) {
+  const cy = Math.cos(r[1]), sy = Math.sin(r[1]);
+  const cx = Math.cos(r[0]), sxn = Math.sin(r[0]);
+  const cz = Math.cos(r[2]), szn = Math.sin(r[2]);
+  // R = Ry*Rx*Rz
+  const r00 = cy * cz + sy * sxn * szn, r01 = -cy * szn + sy * sxn * cz, r02 = sy * cx;
+  const r10 = cx * szn, r11 = cx * cz, r12 = -sxn;
+  const r20 = -sy * cz + cy * sxn * szn, r21 = sy * szn + cy * sxn * cz, r22 = cy * cx;
+  return [r00 * s[0], r10 * s[0], r20 * s[0], 0,
+  r01 * s[1], r11 * s[1], r21 * s[1], 0,
+  r02 * s[2], r12 * s[2], r22 * s[2], 0,
+    p[0], p[1], p[2], 1];
+}
+function nrmFromM(m) {
+  const a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+  const det = a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e);
+  const id = 1 / (det || 1);
+  return [
+    (e * i - h * f) * id, (c * h - b * i) * id, (b * f - c * e) * id,
+    (g * f - d * i) * id, (a * i - c * g) * id, (d * c - a * f) * id,
+    (d * h - g * e) * id, (b * g - a * h) * id, (a * e - b * d) * id
+  ];
+}
+function hexRgb(hex) {
+  if (hex[0] !== '#') hex = '#' + hex;
+  return [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+}
+function mixHex(h1, h2, t) {
+  const a = hexRgb(h1), b = hexRgb(h2);
+  const to = v => Math.round(Math.max(0, Math.min(255, v * 255)));
+  return '#' + [0, 1, 2].map(i => to(a[i] * (1 - t) + b[i] * t).toString(16).padStart(2, '0')).join('');
+}
+
+/* ================= 着色器 ================= */
+const VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNor;
+layout(location=2) in vec3 aTint;
+uniform mat4 uPV, uModel;
+uniform mat3 uNrm;
+out vec3 vN; out vec3 vT;
+void main(){ vN = uNrm * aNor; vT = aTint; gl_Position = uPV * uModel * vec4(aPos,1.0); }`;
+const FS = `#version 300 es
+precision mediump float;
+in vec3 vN; in vec3 vT;
+uniform vec3 uColor, uEmissive, uAmbient, uDir0, uCol0, uDir1, uCol1;
+out vec4 outColor;
+void main(){
+  vec3 n = normalize(vN);
+  float d0 = max(dot(n, uDir0), 0.0);
+  float d1 = max(dot(n, uDir1), 0.0);
+  vec3 col = uColor * vT * (uAmbient + uCol0 * d0 + uCol1 * d1) + uEmissive;
+  outColor = vec4(col, 1.0);
+}`;
+function shader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const U = {};
+['uPV', 'uModel', 'uNrm', 'uColor', 'uEmissive', 'uAmbient', 'uDir0', 'uCol0', 'uDir1', 'uCol1']
+  .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+gl.uniform3f(U.uAmbient, .42, .45, .5);
+gl.uniform3f(U.uDir0, .42, .78, .46); gl.uniform3f(U.uCol0, 1.02, .97, .9);
+gl.uniform3f(U.uDir1, -.55, .28, -.4); gl.uniform3f(U.uCol1, .16, .34, .38);
+gl.enable(gl.DEPTH_TEST);
+gl.enable(gl.CULL_FACE);
+gl.enable(gl.SCISSOR_TEST);
+
+/* ================= 几何 ================= */
+const GEO_CACHE = new Map();
+function makeGeo(key, buildFn) {
+  if (GEO_CACHE.has(key)) return GEO_CACHE.get(key);
+  const { pos, nor, tint, idx } = buildFn();
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const push = (data, loc) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+  };
+  push(pos, 0); push(nor, 1); push(tint, 2);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+  const geo = { vao, count: idx.length };
+  GEO_CACHE.set(key, geo);
+  return geo;
+}
+function faceHash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+/* 单位棱台:底面半径 0.5,顶面比率 tx/tz,可带逐面抖动 */
+function prismGeo(tx, tz, jt) {
+  return makeGeo('p' + tx + '_' + tz + '_' + jt, () => {
+    const B = [[-.5, -.5, -.5], [.5, -.5, -.5], [.5, -.5, .5], [-.5, -.5, .5]];
+    const T = [[-tx / 2, .5, -tz / 2], [tx / 2, .5, -tz / 2], [tx / 2, .5, tz / 2], [-tx / 2, .5, tz / 2]];
+    const quads = [
+      { v: [B[0], B[1], B[2], B[3]], out: [0, -1, 0] },
+      { v: [T[0], T[3], T[2], T[1]], out: [0, 1, 0] },
+      { v: [B[1], B[0], T[0], T[1]], out: [0, 0, -1] },
+      { v: [B[2], B[1], T[1], T[2]], out: [1, 0, 0] },
+      { v: [B[3], B[2], T[2], T[3]], out: [0, 0, 1] },
+      { v: [B[0], B[3], T[3], T[0]], out: [-1, 0, 0] }
+    ];
+    const pos = [], nor = [], tint = [], idx = [];
+    quads.forEach((q, qi) => {
+      const [v0, v1, v2] = [q.v[0], q.v[1], q.v[2]];
+      const e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+      const e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const dot = n[0] * q.out[0] + n[1] * q.out[1] + n[2] * q.out[2];
+      let order = q.v;
+      if (dot < 0) { n = [-n[0], -n[1], -n[2]]; order = [q.v[0], q.v[3], q.v[2], q.v[1]]; }
+      const l = Math.hypot(n[0], n[1], n[2]) || 1;
+      const m = 1 + (faceHash(qi + tx * 7 + tz * 13) - .5) * jt;
+      const base = pos.length / 3;
+      for (const v of order) { pos.push(v[0], v[1], v[2]); nor.push(n[0] / l, n[1] / l, n[2] / l); tint.push(m, m, m); }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+    return { pos, nor, tint, idx };
+  });
+}
+/* 旋转体:profile = [[r,y],...] 自下而上,法线按段计算(硬边) */
+function latheGeo(key, profile, seg) {
+  return makeGeo('L' + key, () => {
+    const pos = [], nor = [], tint = [], idx = [];
+    for (let i = 0; i < profile.length - 1; i++) {
+      const [r0, y0] = profile[i], [r1, y1] = profile[i + 1];
+      const dr = r1 - r0, dy = y1 - y0;
+      const L = Math.hypot(dr, dy) || 1;
+      const nx = dy / L, ny = -dr / L;
+      for (let s = 0; s < seg; s++) {
+        const a0 = s / seg * TAU, a1 = (s + 1) / seg * TAU;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const base = pos.length / 3;
+        pos.push(r0 * c0, y0, r0 * s0, r1 * c0, y1, r1 * s0, r1 * c1, y1, r1 * s1, r0 * c1, y0, r0 * s1);
+        for (let k = 0; k < 4; k++) {
+          const ang = k < 2 ? a0 : a1;
+          nor.push(nx * Math.cos(ang), ny, nx * Math.sin(ang));
+          tint.push(1, 1, 1);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    return { pos, nor, tint, idx };
+  });
+}
+function shardGeo(jt) {
+  return makeGeo('sh' + jt, () => {
+    const A = [0, .5, 0], Bp = [0, -.5, 0];
+    const m = .34;
+    const ring = [[m, 0, 0], [0, 0, m], [-m, 0, 0], [0, 0, -m]];
+    const pos = [], nor = [], tint = [], idx = [];
+    let fi = 0;
+    const tri = (vs, out) => {
+      const e1 = [vs[1][0] - vs[0][0], vs[1][1] - vs[0][1], vs[1][2] - vs[0][2]];
+      const e2 = [vs[2][0] - vs[0][0], vs[2][1] - vs[0][1], vs[2][2] - vs[0][2]];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const cx = (vs[0][0] + vs[1][0] + vs[2][0]) / 3;
+      const cy = (vs[0][1] + vs[1][1] + vs[2][1]) / 3;
+      const cz = (vs[0][2] + vs[1][2] + vs[2][2]) / 3;
+      if (n[0] * cx + n[1] * cy + n[2] * cz < 0) { vs = [vs[0], vs[2], vs[1]]; n = [-n[0], -n[1], -n[2]]; }
+      const l = Math.hypot(n[0], n[1], n[2]) || 1;
+      const mm = 1 + (faceHash(fi++ * 3.7) - .5) * jt;
+      const base = pos.length / 3;
+      for (const v of vs) { pos.push(v[0], v[1], v[2]); nor.push(n[0] / l, n[1] / l, n[2] / l); tint.push(mm, mm, mm); }
+      idx.push(base, base + 1, base + 2);
+    };
+    for (let k = 0; k < 4; k++) {
+      tri([A, ring[k], ring[(k + 1) % 4]]);
+      tri([Bp, ring[(k + 1) % 4], ring[k]]);
+    }
+    return { pos, nor, tint, idx };
+  });
+}
+const GEO = {
+  cube: prismGeo(1, 1, 0),
+  cyl: latheGeo('cyl', [[0, -.5], [.5, -.5], [.5, .5], [0, .5]], 12),
+  cone: latheGeo('cone', [[0, -.5], [.5, -.5], [0, .5]], 8),
+  pyr: latheGeo('pyr', [[0, -.5], [.5, -.5], [0, .5]], 4),
+  pyr5: latheGeo('pyr5', [[0, -.5], [.5, -.5], [0, .5]], 5),
+  cone6: latheGeo('cone6', [[0, -.5], [.5, -.5], [0, .5]], 6),
+  sph: latheGeo('sph', (() => { const p = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i / 10 * Math.PI; p.push([Math.cos(a) * .5, Math.sin(a) * .5]); } return p; })(), 14),
+  cap: latheGeo('cap', [[0, -.75], [.354, -.604], [.5, -.25], [.5, .25], [.354, .604], [0, .75]], 12),
+  disc: latheGeo('disc', [[1, 0], [0, 0]], 22),
+  ring: latheGeo('ring', [[1, -.5], [1, .5], [.9, .5], [.9, -.5]], 22),
+  shard: shardGeo(0)
+};
+
+/* ================= 节点与网格 ================= */
+class N {
+  constructor() { this.pos = [0, 0, 0]; this.rot = [0, 0, 0]; this.scale = [1, 1, 1]; this.children = []; this.geo = null; this.color = [1, 1, 1]; this.em = [0, 0, 0]; }
+  add(c) { this.children.push(c); return c; }
+}
+function mesh(parent, geo, hex, o = {}) {
+  const n = new N();
+  n.geo = geo;
+  n.color = hexRgb(hex);
+  if (o.em) n.em = hexRgb(o.em).map(x => x * (o.emK === undefined ? 1 : o.emK));
+  n.pos = o.p || [0, 0, 0];
+  n.rot = o.r || [0, 0, 0];
+  n.scale = o.s || [1, 1, 1];
+  parent.add(n);
+  return n;
+}
+/* 便捷件:box/taper(底宽+顶缩比)、cyl/cone/sph/cap/disc/ring/shard */
+function taper(parent, hex, w, h, d, o = {}) {
+  const tx = o.t === undefined ? 1 : (Array.isArray(o.t) ? o.t[0] : o.t);
+  const tz = o.t === undefined ? 1 : (Array.isArray(o.t) ? o.t[1] : o.t);
+  const jt = o.jt || 0;
+  const geo = (tx === 1 && tz === 1 && jt === 0) ? GEO.cube : prismGeo(tx, tz, jt);
+  o.s = [w, h, d];
+  return mesh(parent, geo, hex, o);
+}
+function box(parent, hex, w, h, d, o = {}) { return taper(parent, hex, w, h, d, o); }
+function cyl(parent, hex, r, len, o = {}) {
+  const ax = o.axis || 'y';
+  if (!o.r) o.r = ax === 'z' ? [Math.PI / 2, 0, 0] : ax === 'x' ? [0, 0, Math.PI / 2] : [0, 0, 0];
+  o.s = [r * 2, len, r * 2];
+  return mesh(parent, GEO.cyl, hex, o);
+}
+function cone(parent, hex, r, len, o = {}) {
+  o.s = [r * 2, len, r * 2];
+  return mesh(parent, o.seg === 4 ? GEO.pyr : o.seg === 5 ? GEO.pyr5 : o.seg === 6 ? GEO.cone6 : GEO.cone, hex, o);
+}
+function sph(parent, hex, d, o = {}) {
+  if (!o.s) o.s = [d, d, d];
+  return mesh(parent, GEO.sph, hex, o);
+}
+function cap(parent, hex, d, len, o = {}) {
+  o.s = [d, len / 1.5, d];
+  return mesh(parent, GEO.cap, hex, o);
+}
+function disc(parent, hex, r, o = {}) {
+  o.s = [r, 1, r * (o.sq === undefined ? 1 : o.sq)];
+  if (o.th) o.s = [r, o.th, r * (o.sq === undefined ? 1 : o.sq)];
+  return mesh(parent, GEO.disc, hex, o);
+}
+function ring(parent, hex, r, o = {}) {
+  o.s = [r, o.th === undefined ? .05 : o.th, r * (o.sq === undefined ? 1 : o.sq)];
+  return mesh(parent, GEO.ring, hex, o);
+}
+function shard(parent, hex, h, o = {}) {
+  o.s = [o.w === undefined ? h * .4 : o.w, h, o.w === undefined ? h * .4 : o.w];
+  return mesh(parent, GEO.shard, hex, o);
+}
+
+/* ================= 角色参数 ================= */
+const CAST = [
+  { key: 'charger', name: '冲锋兵', x: -2.0, z: .18, yaw: .30, scale: 1.0, bulk: 1.12, lean: .16, colors: { body: '#B33E3D', dark: '#4A1718', light: '#DA6A58', core: '#FF9B6A' } },
+  { key: 'shooter', name: '射手', x: -.68, z: -.06, yaw: -.16, scale: 1.04, bulk: .85, lean: .04, colors: { body: '#6650A8', dark: '#241B45', light: '#8E78D6', core: '#C08BFF' } },
+  { key: 'heavy', name: '重装兵', x: .72, z: .12, yaw: .12, scale: 1.14, bulk: 1.38, lean: .07, colors: { body: '#526A7E', dark: '#1D2B36', light: '#7D95A8', core: '#35E0C8' } },
+  { key: 'boss', name: '重装统领', x: 2.18, z: -.48, yaw: -.10, scale: 1.42, bulk: 1.30, lean: .09, colors: { body: '#6B4740', dark: '#2A1916', light: '#9A6A58', core: '#E5484D', helm: '#D7A56B' } }
+];
+
+/* ============ 风格 0:现状基线(游戏内现有方块人,对照) ============ */
+function figBase(c) {
+  const r = new N(), K = c.colors, boss = c.key === 'boss';
+  let tw = .5, th = .7, td = .28, hs = .28, lw = .14, legw = .16, lh = .62, al = .5, hip = .78;
+  if (c.key === 'charger') { tw = .62; th = .66; td = .38; hs = .4; lw = .16; legw = .2; lh = .55; al = .52; hip = .68; }
+  if (c.key === 'shooter') { tw = .42; th = .78; td = .24; hs = .24; lw = .12; legw = .14; lh = .72; al = .6; hip = .86; }
+  if (c.key === 'heavy') { tw = .66; th = .74; td = .38; hs = .3; lw = .2; legw = .22; lh = .62; al = .55; hip = .76; }
+  if (boss) { tw = .7; th = .85; td = .42; hs = .34; lw = .22; legw = .24; lh = .7; al = .65; hip = .86; }
+  const b = new N(); r.add(b);
+  const ty = hip + th * .5;
+  box(b, K.body, tw, th, td, { p: [0, ty, 0] });
+  if (c.key === 'heavy' || boss) {
+    box(b, K.light, tw * .72, th * .5, .06, { p: [0, ty + .04, -td * .55] });
+    box(b, K.dark, tw * .86, .14, td * .95, { p: [0, ty - .26, 0] });
+  }
+  const hy = hip + th + hs * .5 + .06;
+  box(b, K.light, hs, hs, hs * .92, { p: [0, hy, 0] });
+  if (c.key === 'shooter') {
+    box(b, K.dark, hs * .9, hs * .2, hs * .95, { p: [0, hy + hs * .38, 0] });
+    box(b, K.core, .18, .2, .08, { p: [0, ty + .12, td * .62], em: K.core, emK: .85 });
+  }
+  if (c.key === 'heavy') {
+    box(b, K.dark, hs * 1.05, hs * .36, hs * 1.02, { p: [0, hy + hs * .35, 0] });
+    box(b, K.dark, .2, .22, .36, { p: [tw * .55, ty + .2, 0] });
+    box(b, K.dark, .2, .22, .36, { p: [-tw * .55, ty + .2, 0] });
+  }
+  if (boss) {
+    box(b, K.helm, hs * 1.12, hs * .28, hs * 1.05, { p: [0, hy + hs * .42, 0], em: K.helm, emK: .25 });
+    box(b, K.helm, .06, .24, .06, { p: [hs * .52, hy + hs * .38, 0], r: [0, 0, -.25], em: K.helm, emK: .25 });
+    box(b, K.helm, .06, .24, .06, { p: [-hs * .52, hy + hs * .38, 0], r: [0, 0, .25], em: K.helm, emK: .25 });
+    box(b, K.core, .3, .32, .1, { p: [0, ty + .1, td * .56], em: K.core, emK: .95 });
+    box(b, K.dark, tw * 1.18, .16, td, { p: [tw * .6, ty + .28, 0] });
+    box(b, K.dark, tw * 1.18, .16, td, { p: [-tw * .6, ty + .28, 0] });
+  }
+  for (const s of [-1, 1]) {
+    box(b, K.dark, lw, al, lw, { p: [(tw / 2 + lw / 2) * s, hip + th - .08 - al / 2, 0] });
+    box(b, K.dark, legw, lh, legw * 1.12, { p: [legw * .62 * s, hip - lh / 2, 0] });
+    box(b, K.body, legw * 1.12, .09, legw * 1.3, { p: [legw * .62 * s, hip - lh + .04, .02] });
+  }
+  return r;
+}
+
+/* ============ 风格 A:晶格战术 FACET(楔形装甲+面片微色差) ============ */
+function figFacet(c) {
+  const r = new N(), b = c.bulk, K = c.colors, jt = .14;
+  const up = new N(); up.rot = [c.lean, 0, 0]; r.add(up);
+  for (const s of [-1, 1]) {
+    const hx = .105 * b * s;
+    taper(r, K.dark, .155 * b, .46, .175 * b, { p: [hx, .61, 0], jt });
+    taper(r, K.light, .19 * b, .11, .13, { p: [hx, .40, .045], jt });
+    taper(r, K.dark, .125 * b, .34, .14, { t: .85, p: [hx, .20, 0], jt });
+    taper(r, K.dark, .16 * b, .11, .30, { p: [hx, .055, .05], jt });
+  }
+  taper(up, K.dark, .46 * b, .20, .30 * b, { t: .85, p: [0, .90, 0], jt });
+  taper(up, K.body, .42 * b, .56, .32 * b, { t: [1.15, 1.05], p: [0, 1.16, 0], jt });
+  taper(up, K.light, .34 * b, .30, .09, { t: [.8, 1], p: [0, 1.22, .19 * b], jt });
+  taper(up, K.dark, .30 * b, .16, .08, { p: [0, 1.10, -.18 * b], jt });
+  const hy = 1.56;
+  taper(up, K.light, .24, .235, .26, { t: [.72, .8], p: [0, hy, 0], jt });
+  box(up, K.dark, .185, .075, .16, { p: [0, hy - .14, .02] });
+  box(up, K.core, .19, .045, .03, { p: [0, hy - .02, .135], em: K.core, emK: .9 });
+  if (c.key === 'shooter') {
+    cyl(up, K.dark, .008, .24, { p: [.10, hy + .20, 0] });
+    sph(up, K.core, .02, { p: [.10, hy + .33, 0], em: K.core, emK: 1 });
+  }
+  for (const s of [-1, 1]) {
+    const ax = (.245 * b + .055) * s;
+    taper(up, K.light, .20 * b, .13, .30 * b, { t: .9, p: [ax, 1.375, 0], r: [0, 0, -.35 * s], jt });
+    if (c.key === 'charger' || c.key === 'boss')
+      shard(up, K.light, .17, { p: [ax, 1.47, 0], r: [0, 0, -.4 * s], w: .07 });
+    const arm = new N(); arm.pos = [ax, 1.36, 0]; arm.rot = [.18, .12 * s, .16 * s]; up.add(arm);
+    taper(arm, K.dark, .105 * b, .30, .105 * b, { p: [0, -.14, 0], jt });
+    taper(arm, K.body, .095 * b, .30, .095 * b, { t: .85, p: [0, -.42, 0], jt });
+    if (c.key === 'charger' || c.key === 'boss') {
+      shard(arm, K.dark, .17, { p: [0, -.62, .02], w: .05 });
+      shard(arm, K.dark, .13, { p: [0, -.62, .10], r: [.5, 0, 0], w: .045 });
+    } else taper(arm, K.dark, .115 * b, .13, .13, { p: [0, -.60, .01], jt });
+  }
+  if (c.key === 'boss') {
+    cone(up, K.helm, .035, .30, { seg: 6, p: [.13, 1.78, 0], r: [.15, 0, -.45] });
+    cone(up, K.helm, .035, .30, { seg: 6, p: [-.13, 1.78, 0], r: [.15, 0, .45] });
+    box(up, K.core, .16, .18, .05, { p: [0, 1.30, .20 * b], em: K.core, emK: 1 });
+    taper(up, K.dark, .36, .12, .26, { t: .8, p: [.28, 1.30, -.16], r: [0, 0, -.3], jt });
+    taper(up, K.dark, .36, .12, .26, { t: .8, p: [-.28, 1.30, -.16], r: [0, 0, .3], jt });
+  }
+  if (c.key === 'heavy') {
+    box(up, K.core, .14, .16, .04, { p: [0, 1.28, .20 * b], em: K.core, emK: .8 });
+    for (const s of [-1, 1]) box(up, K.dark, .16, .10, .12, { p: [.14 * s, 1.02, .14 * b] });
+  }
+  return r;
+}
+
+/* ============ 风格 B:超热人偶 MANNEQUIN(胶囊体·极简) ============ */
+function figMann(c) {
+  const r = new N(), b = c.bulk, K = c.colors;
+  const up = new N(); up.rot = [c.lean, 0, 0]; r.add(up);
+  for (const s of [-1, 1]) {
+    const hx = .105 * b * s;
+    cap(r, K.dark, .15 * b, .42, { p: [hx, .62, 0] });
+    sph(r, K.dark, .115 * b, { p: [hx, .41, 0] });
+    cap(r, K.dark, .13 * b, .40, { p: [hx, .20, 0] });
+    cap(r, K.dark, .15 * b, .13, { p: [hx, .045, .045], s: [1, 1, 1.6] });
+  }
+  sph(r, K.body, .30 * b, { p: [0, .88, 0] });
+  cap(up, K.body, .36 * b, .64, { p: [0, 1.14, 0], s: [1, 1, .8] });
+  ring(up, K.core, .17 * b, { p: [0, .965, 0], th: .045, em: K.core, emK: .55, sq: .9 });
+  sph(up, K.body, .235 * b, { p: [0, 1.56, .02], s: [.92, 1.15, 1] });
+  box(up, K.core, .15, .032, .02, { p: [0, 1.575, .115], em: K.core, emK: .85 });
+  for (const s of [-1, 1]) {
+    const ax = (.20 * b + .06) * s;
+    sph(up, K.dark, .10 * b, { p: [ax, 1.36, 0] });
+    const arm = new N(); arm.pos = [ax, 1.34, 0]; arm.rot = [.15, .1 * s, .18 * s]; up.add(arm);
+    cap(arm, K.dark, .10 * b, .30, { p: [0, -.14, 0] });
+    sph(arm, K.dark, .095 * b, { p: [0, -.30, 0] });
+    cap(arm, K.body, .095 * b, .30, { p: [0, -.44, 0] });
+    sph(arm, K.dark, (c.key === 'charger' ? .15 : .12) * b, { p: [0, -.61, .01] });
+  }
+  if (c.key === 'boss') sph(up, K.core, .13, { p: [0, 1.20, .16], em: K.core, emK: 1 });
+  if (c.key === 'heavy') box(up, K.dark, .30, .22, .06, { p: [0, 1.10, .14 * b] });
+  if (c.key === 'charger') box(up, K.core, .10, .03, .02, { p: [0, 1.575, .118], em: K.core, emK: 1 });
+  return r;
+}
+
+/* ============ 风格 C:机械军团 MECH(外露骨架+装甲板+单眼) ============ */
+function figMech(c) {
+  const r = new N(), b = c.bulk, K = c.colors, GUN = '#2A333C', GUN2 = '#39444D';
+  const up = new N(); up.rot = [c.lean, 0, 0]; r.add(up);
+  for (const s of [-1, 1]) {
+    const hx = .11 * b * s;
+    sph(r, GUN, .13 * b, { p: [hx, .84, 0] });
+    cyl(r, GUN, .05, .44, { p: [hx, .62, .01], r: [.06, 0, 0] });
+    taper(r, K.body, .17 * b, .42, .19 * b, { t: .9, p: [hx, .62, 0], jt: .1 });
+    sph(r, GUN, .115 * b, { p: [hx, .40, 0] });
+    cyl(r, GUN, .045, .36, { p: [hx, .21, .015], r: [.05, 0, 0] });
+    taper(r, K.dark, .15 * b, .34, .16, { t: .85, p: [hx, .21, 0], jt: .1 });
+    taper(r, K.light, .17 * b, .12, .30, { p: [hx, .06, .05], jt: .08 });
+  }
+  taper(up, GUN, .34 * b, .22, .26 * b, { t: .9, p: [0, .90, 0], jt: .1 });
+  cyl(up, GUN, .045, .50, { p: [0, 1.15, 0] });
+  taper(up, K.body, .44 * b, .40, .30 * b, { t: [1.1, .95], p: [0, 1.28, 0], jt: .1 });
+  box(up, K.core, .16 * b, .05, .03, { p: [0, 1.34, .16 * b], em: K.core, emK: 1 });
+  for (const s of [-1, 1]) box(up, GUN, .10, .24, .14, { p: [.26 * b * s, 1.30, .02] });
+  taper(up, GUN, .26, .34, .14, { p: [0, 1.24, -.20 * b], jt: .1 });
+  for (const s of [-1, 1]) {
+    cyl(up, GUN2, .045, .22, { p: [.09 * s, 1.10, -.22 * b], r: [.3, 0, 0] });
+    disc(up, K.core, .05, { p: [.09 * s, 1.00, -.22 * b], r: [Math.PI / 2, 0, 0], em: K.core, emK: .5 });
+  }
+  taper(up, GUN, .20, .17, .19, { t: .9, p: [0, 1.545, 0], jt: .1 });
+  sph(up, K.core, .075, { p: [0, 1.545, .105], em: K.core, emK: 1 });
+  cyl(up, GUN, .007, .16, { p: [.085, 1.68, 0] });
+  sph(up, K.core, .016, { p: [.085, 1.77, 0], em: K.core, emK: 1 });
+  for (const s of [-1, 1]) {
+    const ax = (.245 * b + .06) * s;
+    sph(up, GUN, .13 * b, { p: [ax, 1.40, 0] });
+    const arm = new N(); arm.pos = [ax, 1.38, 0]; arm.rot = [.2, .08 * s, .1 * s]; up.add(arm);
+    cyl(arm, GUN, .042, .28, { p: [0, -.14, 0] });
+    taper(arm, K.dark, .11 * b, .26, .13 * b, { p: [0, -.14, 0], jt: .1 });
+    sph(arm, GUN, .10 * b, { p: [0, -.29, 0] });
+    if (c.key === 'shooter' && s > 0) {
+      cyl(arm, GUN2, .03, .46, { axis: 'z', p: [0, -.42, .14] });
+      disc(arm, K.core, .035, { p: [0, -.42, .38], r: [Math.PI / 2, 0, 0], em: K.core, emK: .8 });
+      box(arm, GUN2, .05, .08, .12, { p: [0, -.34, .05] });
+    } else {
+      cyl(arm, GUN, .038, .26, { p: [0, -.42, 0] });
+      taper(arm, K.light, .10 * b, .22, .12 * b, { p: [0, -.42, 0], jt: .1 });
+      if (c.key === 'charger') {
+        shard(arm, GUN, .16, { p: [0, -.60, .04], r: [1.57, 0, 0], w: .05 });
+        shard(arm, GUN, .13, { p: [0, -.60, .11], w: .045 });
+      } else box(arm, GUN, .10 * b, .12, .12, { p: [0, -.58, .02] });
+    }
+    if (c.key === 'heavy' && s < 0) taper(arm, K.light, .11, .46, .34, { p: [0, -.34, .10], jt: .1 });
+  }
+  if (c.key === 'boss') {
+    for (const s of [-1, 1]) {
+      cyl(up, K.dark, .055, .40, { axis: 'z', p: [.30 * s, 1.46, -.02] });
+      disc(up, K.core, .05, { p: [.30 * s, 1.46, .19], r: [Math.PI / 2, 0, 0], em: K.core, emK: .9 });
+    }
+    box(up, K.helm, .06, .10, .28, { p: [0, 1.63, 0], em: K.helm, emK: .4 });
+    box(up, K.core, .20 * b, .08, .04, { p: [0, 1.22, .17 * b], em: K.core, emK: 1 });
+  }
+  return r;
+}
+
+/* ============ 风格 D:幽魂武士 PHANTOM(兜帽+长袍+环绕碎片) ============ */
+function figPhan(c) {
+  const r = new N(), b = c.bulk, K = c.colors, DRK = '#0A0D14';
+  const up = new N(); up.rot = [c.lean, 0, 0]; r.add(up);
+  taper(up, K.body, .55 * b, .88, .50 * b, { t: [.52, .82], p: [0, .44, 0], jt: .12 });
+  taper(up, K.body, .40 * b, .50, .30 * b, { t: [.85, .8], p: [0, 1.08, 0], jt: .12 });
+  box(up, K.core, .05, .34, .30, { p: [0, .90, 0], em: K.core, emK: .06 });
+  shard(up, K.core, .16, { p: [0, 1.18, .16 * b], r: [.4, .3, 0], w: .055, em: K.core, emK: 1 });
+  for (const s of [-1, 1]) taper(up, K.dark, .28 * b, .18, .34 * b, { t: [.7, 1], p: [.26 * b * s, 1.32, 0], r: [0, 0, -.3 * s], jt: .1 });
+  const hy = 1.60;
+  cone(up, K.body, .22, .42, { seg: 5, p: [0, hy + .02, .01], r: [-.10, 0, 0] });
+  box(up, DRK, .15, .19, .11, { p: [0, hy - .07, .05] });
+  if (c.key === 'shooter') sph(up, K.core, .055, { p: [0, hy - .05, .115], em: K.core, emK: 1 });
+  else for (const s of [-1, 1]) box(up, K.core, .034, .022, .02, { p: [.042 * s, hy - .035, .115], em: K.core, emK: 1 });
+  for (const s of [-1, 1]) {
+    const ax = (.25 * b + .06) * s;
+    const arm = new N(); arm.pos = [ax, 1.30, 0]; arm.rot = [.30, .15 * s, .22 * s]; up.add(arm);
+    taper(arm, K.body, .11 * b, .32, .12 * b, { t: .8, p: [0, -.15, 0], jt: .12 });
+    taper(arm, K.dark, .095 * b, .28, .10 * b, { t: .7, p: [0, -.43, 0], jt: .12 });
+    for (let k = 0; k < 3; k++) shard(arm, K.dark, .12, { p: [(k - 1) * .036, -.64, .02], r: [.3 + k * .15, 0, 0], w: .032 });
+  }
+  const n = c.key === 'boss' ? 8 : 5;
+  for (let k = 0; k < n; k++) {
+    const a = k / n * TAU + .5, rr = .38 * b + .10;
+    shard(up, K.core, .10 + (k % 3) * .02, { p: [Math.cos(a) * rr, 1.38 + (k % 3) * .13, Math.sin(a) * rr * .7], r: [k * .7, k * 1.1, 0], w: .032, em: K.core, emK: .75 });
+  }
+  if (c.key === 'boss') {
+    cone(up, K.helm, .05, .38, { seg: 6, p: [.14, hy + .26, 0], r: [.1, 0, -.5] });
+    cone(up, K.helm, .05, .38, { seg: 6, p: [-.14, hy + .26, 0], r: [.1, 0, .5] });
+  }
+  return r;
+}
+
+/* ============ 风格 E:现代佣兵 TROOPER(拟真装备细节) ============ */
+function figTroop(c) {
+  const r = new N(), b = c.bulk, K = c.colors;
+  const pants = mixHex(K.dark, K.body, .45);
+  const shirt = mixHex(K.body, K.light, .4);
+  const up = new N(); up.rot = [c.lean, 0, 0]; r.add(up);
+  for (const s of [-1, 1]) {
+    const hx = .105 * b * s;
+    taper(r, pants, .165 * b, .44, .185 * b, { t: .9, p: [hx, .62, 0], jt: .06 });
+    box(r, K.light, .15 * b, .09, .09, { p: [hx, .42, .03] });
+    taper(r, pants, .14 * b, .32, .155 * b, { t: .85, p: [hx, .21, 0], jt: .06 });
+    taper(r, K.dark, .15 * b, .10, .27, { p: [hx, .05, .05], jt: .06 });
+    box(r, '#11161c', .16 * b, .03, .28, { p: [hx, .005, .05] });
+  }
+  box(up, K.dark, .40 * b, .07, .26 * b, { p: [0, .87, 0] });
+  taper(up, shirt, .42 * b, .56, .24 * b, { t: [1.05, 1], p: [0, 1.16, 0], jt: .06 });
+  taper(up, K.body, .38 * b, .42, .30 * b, { t: [.9, .95], p: [0, 1.18, .01], jt: .06 });
+  for (let k = 0; k < 3; k++) box(up, K.dark, .09, .07, .045, { p: [-.11 + .11 * k, 1.05, .145 * b] });
+  box(up, K.dark, .30, .34, .12, { p: [0, 1.16, -.17 * b] });
+  box(up, K.dark, .04, .52, .02, { p: [.10, 1.22, .15 * b], r: [0, 0, .6] });
+  const hy = 1.545;
+  box(up, '#20262e', .16, .14, .13, { p: [0, hy - .03, .02] });
+  if (c.key === 'charger') {
+    taper(up, K.dark, .21, .12, .22, { t: .8, p: [0, hy + .10, 0] });
+    box(up, K.core, .05, .03, .02, { p: [.05, hy + .02, .115], em: K.core, emK: .8 });
+    box(up, K.light, .035, .16, .02, { p: [.155 * b, .38, .10], r: [0, 0, .35] }); // 腿侧匕首
+  }
+  if (c.key === 'shooter') {
+    taper(up, K.body, .21, .11, .22, { t: .85, p: [0, hy + .10, 0] });
+    box(up, K.body, .20, .02, .10, { p: [0, hy + .05, .14] });
+    box(up, '#141a21', .19, .05, .03, { p: [0, hy + .01, .115] });
+    for (const s of [-1, 1]) box(up, K.core, .035, .03, .01, { p: [.045 * s, hy + .01, .13], em: K.core, emK: .7 });
+    cyl(up, K.dark, .005, .16, { p: [.12, 1.42, -.14 * b] });
+  }
+  if (c.key === 'heavy') {
+    taper(up, K.light, .23, .16, .24, { t: [.75, .8], p: [0, hy + .07, 0], jt: .06 });
+    box(up, '#141a21', .22, .05, .02, { p: [0, hy + .02, .125] });
+    box(up, K.core, .13, .025, .02, { p: [0, hy + .02, .135], em: K.core, emK: .7 });
+    for (const s of [-1, 1]) box(up, K.light, .13, .24, .14, { p: [(.23 * b + .05) * s, 1.12, .02], jt: .06 });
+    for (const s of [-1, 1]) box(up, K.light, .16 * b, .10, .10, { p: [.105 * b * s, .56, .06] });
+  }
+  if (c.key === 'boss') {
+    taper(up, K.body, .20, .13, .23, { t: .85, p: [0, hy + .12, 0], jt: .06 });
+    box(up, K.dark, .25, .025, .20, { p: [0, hy + .05, .07] });
+    box(up, K.core, .04, .03, .02, { p: [0, hy + .16, .10], em: K.core, emK: .9 });
+    for (const s of [-1, 1]) box(up, K.helm, .14, .05, .16, { p: [(.23 * b + .05) * s, 1.44, 0], em: K.helm, emK: .3 });
+    for (let k = 0; k < 2; k++) box(up, K.core, .03, .03, .01, { p: [-.05 + .10 * k, 1.30, .155 * b], em: K.core, emK: .8 });
+    taper(up, K.body, .46 * b, .34, .40 * b, { t: [1.15, 1.1], p: [0, .70, 0], jt: .06 });
+  }
+  for (const s of [-1, 1]) {
+    const ax = (.23 * b + .05) * s;
+    const arm = new N(); arm.pos = [ax, 1.375, 0]; arm.rot = [.12, .06 * s, .14 * s]; up.add(arm);
+    taper(arm, mixHex(K.body, K.dark, .25), .105 * b, .30, .105 * b, { p: [0, -.14, 0], jt: .06 });
+    taper(arm, K.body, .095 * b, .28, .095 * b, { t: .9, p: [0, -.42, 0], jt: .06 });
+    box(arm, K.dark, .10 * b, .13, .13 * b, { p: [0, -.59, .01] });
+  }
+  return r;
+}
+
+/* ================= 卡片定义 ================= */
+const STYLES = [
+  {
+    id: 'S0', name: '现状基线 · 方块人', en: 'BASELINE (GAME CURRENT)', build: figBase,
+    desc: '游戏里现在的样子:纯方块拼装,无轮廓收分、无装备细节、兵种只靠尺寸区分。<b>仅作对照,不建议选。</b>',
+    tags: ['对照用'], eff: '—'
+  },
+  {
+    id: 'A', name: '晶格战术', en: 'A · FACET TACTICAL', build: figFacet,
+    desc: '保持低模语言但真正"设计":楔形装甲、收分躯干、面片微色差 + 兵种色发光件。<b>改动最小、风格延续性最好</b>,远景剪影一眼分清兵种。',
+    tags: ['改动量 最小 ★★', '辨识度 ★★★', '性能 ★★★'], eff: '低', hot: 1
+  },
+  {
+    id: 'B', name: '超热人偶', en: 'B · MANNEQUIN', build: figMann,
+    desc: 'SUPERHOT 式胶囊体人偶:极简、干净、剪影漂亮,风格最"潮"。兵种靠比例和腰带/面甲色区分,<b>战斗可读性极佳</b>,但个性偏冷淡。',
+    tags: ['改动量 小 ★★', '辨识度 ★★☆', '性能 ★★★'], eff: '低-中'
+  },
+  {
+    id: 'C', name: '机械军团', en: 'C · MECH LEGION', build: figMech,
+    desc: '敌人是作战机械:外露骨架 + 悬挂装甲板 + 单眼镜头 + 推进背包。<b>最贴合"战术竞技场"的科幻设定</b>,发光核心天然是弱点提示,首领的双肩炮威慑力强。',
+    tags: ['改动量 中 ★★★', '辨识度 ★★★', '性能 ★★☆'], eff: '中', hot: 1
+  },
+  {
+    id: 'D', name: '幽魂武士', en: 'D · PHANTOM ORDER', build: figPhan, boost: 1.07,
+    desc: '兜帽 + 长袍 + 环绕发光碎片:压迫感和"清怪爽感"最强,头目战氛围最出彩。碎片在游戏里会缓慢环绕飘动(可加动画)。<b>长袍下保留腿骨,不影响现有走路动画。</b>',
+    tags: ['改动量 中 ★★★', '辨识度 ★★☆', '氛围 ★★★'], eff: '中'
+  },
+  {
+    id: 'E', name: '现代佣兵', en: 'E · PMC TROOPER', build: figTroop,
+    desc: '拟真人类佣兵:头盔/奔尼帽、战术背心、弹匣包、电台天线,最"像CS"。细节件最多、近景最好看,但<b>远景细节会糊成团,工作量也最大</b>。',
+    tags: ['改动量 大 ★★★', '辨识度 ★★☆', '性能 ★★☆'], eff: '中-高'
+  }
+];
+
+const grid = document.getElementById('grid');
+const cards = [];
+STYLES.forEach((st, i) => {
+  const sec = document.createElement('section');
+  sec.className = 'card';
+  sec.innerHTML = `
+    <div class="card-h"><span class="idx">${st.id}</span>
+      <div><div class="nm">${st.name}</div><div class="en">${st.en}</div></div></div>
+    <div class="view" data-i="${i}" title="拖动旋转 · 滚轮缩放"></div>
+    <div class="card-i">${st.desc}
+      <div class="tags">${st.tags.map((t, k) => `<span class="tag${(st.hot && k === 0) || (st.id === 'D' && k === 2) || (st.id === 'C' && k === 2) ? ' hot' : ''}">${t}</span>`).join('')}</div>
+    </div>
+    <div class="card-f"><span class="eff">改造工作量:<b>${st.eff}</b></span>
+      <button class="pick" data-id="${st.id}">选定此风格</button></div>`;
+  grid.appendChild(sec);
+  const view = sec.querySelector('.view');
+  /* 场景:平台 + 转台 + 四名角色 + 地面阴影/兵种环 */
+  const scene = new N();
+  disc(scene, '#0d1522', 3.15);
+  disc(scene, '#0a111c', 3.15, { p: [0, .004, 0], sq: .999, th: .004 });
+  ring(scene, '#35e0c8', 3.15, { em: '#35e0c8', emK: .32, th: .02 });
+  ring(scene, '#35e0c8', 3.55, { em: '#35e0c8', emK: .1, th: .012 });
+  const turn = new N(); scene.add(turn);
+  CAST.forEach(cf => {
+    disc(turn, '#05080d', .40 + .14 * cf.bulk, { p: [cf.x, .006, cf.z], sq: .68 });
+    ring(turn, cf.colors.core, .46 + .14 * cf.bulk, { p: [cf.x, .004, cf.z], em: cf.colors.core, emK: .4, th: .022, sq: .72 });
+    const fig = st.build(cf);
+    fig.pos = [cf.x, 0, cf.z]; fig.rot = [0, cf.yaw, 0];
+    const bs = cf.scale * (st.boost || 1);
+    fig.scale = [bs, bs, bs];
+    turn.add(fig);
+  });
+  cards.push({
+    st, sec, view, scene, turn,
+    cam: { yaw: 0, pitch: .20, dist: 7.6 },
+    auto: 1, lastTouch: 0,
+    drag: null
+  });
+  /* 交互 */
+  view.addEventListener('pointerdown', e => {
+    cards[i].drag = { x: e.clientX, y: e.clientY };
+    cards[i].lastTouch = performance.now();
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener('pointermove', e => {
+    const c = cards[i];
+    if (!c.drag) return;
+    c.cam.yaw += (e.clientX - c.drag.x) * .009;
+    c.cam.pitch = Math.max(.02, Math.min(1.25, c.cam.pitch + (e.clientY - c.drag.y) * .006));
+    c.drag = { x: e.clientX, y: e.clientY };
+    c.lastTouch = performance.now();
+  });
+  const end = () => { cards[i].drag = null; };
+  view.addEventListener('pointerup', end);
+  view.addEventListener('pointercancel', end);
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    const c = cards[i];
+    c.cam.dist = Math.max(4.2, Math.min(11.5, c.cam.dist * (1 + e.deltaY * .0011)));
+    c.lastTouch = performance.now();
+  }, { passive: false });
+});
+
+/* 选择 */
+const selNow = document.getElementById('selNow');
+function select(id) {
+  cards.forEach(c => c.sec.classList.toggle('sel', c.st.id === id));
+  const st = STYLES.find(s => s.id === id);
+  selNow.textContent = `已选定:${st.id} · ${st.name}(改造工作量:${st.eff})—— 回复我编号即可开始实施`;
+  selNow.classList.remove('none');
+  try { localStorage.setItem('低模火线.风格选择', id); } catch (e) { }
+}
+document.querySelectorAll('.pick').forEach(btn =>
+  btn.addEventListener('click', () => select(btn.dataset.id)));
+try {
+  const prev = localStorage.getItem('低模火线.风格选择');
+  if (prev && STYLES.some(s => s.id === prev)) select(prev);
+} catch (e) { }
+
+/* ================= 渲染循环 ================= */
+let dpr = 1, cw = 0, chh = 0;
+function fit() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  cw = canvas.width; chh = canvas.height;
+}
+addEventListener('resize', fit);
+function drawNode(n, pm, pv) {
+  const m = pm ? m4mul(pm, m4trs(n.pos, n.rot, n.scale)) : m4trs(n.pos, n.rot, n.scale);
+  if (n.geo) {
+    gl.bindVertexArray(n.geo.vao);
+    gl.uniformMatrix4fv(U.uModel, false, m);
+    gl.uniformMatrix3fv(U.uNrm, false, nrmFromM(m));
+    gl.uniform3fv(U.uColor, n.color);
+    gl.uniform3fv(U.uEmissive, n.em);
+    gl.drawElements(gl.TRIANGLES, n.geo.count, gl.UNSIGNED_SHORT, 0);
+  }
+  for (const c of n.children) drawNode(c, m, pv);
+}
+function loop(t) {
+  fit();
+  const time = t * .001;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(0, 0, cw, chh);
+  gl.clearColor(.027, .043, .063, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.SCISSOR_TEST);
+  const sway = Math.sin(time * .42) * .45;
+  for (const c of cards) {
+    const rect = c.view.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > innerHeight || rect.width < 4) continue;
+    const x = Math.floor(rect.left * dpr), y = Math.floor((chh - rect.bottom * dpr));
+    const w = Math.floor(rect.width * dpr), h = Math.floor(rect.height * dpr);
+    gl.viewport(x, y, w, h);
+    gl.scissor(x, y, w, h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    /* 自动摆动:操作后 2.5s 淡出 */
+    const idle = performance.now() - c.lastTouch > 2500;
+    c.auto += ((idle ? 1 : 0) - c.auto) * .04;
+    c.turn.rot[1] = sway * c.auto;
+    const cy = c.cam.yaw, cp = Math.min(c.cam.pitch, 1.25);
+    const tgt = [0, 1.12, 0];
+    const eye = [tgt[0] + Math.sin(cy) * Math.cos(cp) * c.cam.dist,
+                 tgt[1] + Math.sin(cp) * c.cam.dist,
+                 tgt[2] + Math.cos(cy) * Math.cos(cp) * c.cam.dist];
+    const pv = m4mul(m4persp(40 * Math.PI / 180, w / h, .1, 60), m4lookAt(eye, tgt));
+    gl.uniformMatrix4fv(U.uPV, false, pv);
+    drawNode(c.scene, null, pv);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

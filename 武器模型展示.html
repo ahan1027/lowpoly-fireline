@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>武器模型展示 · 低模火线</title>
+<style>
+  :root { --accent: #35e0c8; --panel: rgba(9, 15, 20, 0.86); --line: rgba(53, 224, 200, 0.22); --txt: #cfe3e6; --dim: #6f8b91; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #04070b; color: var(--txt); font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; overflow: hidden; }
+  #stage { position: fixed; left: 264px; top: 0; width: calc(100vw - 264px); height: 100vh; border: 0; background: #04070b; }
+  #panel {
+    position: fixed; left: 14px; top: 14px; bottom: 14px; width: 232px; padding: 14px 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    display: flex; flex-direction: column; gap: 10px; overflow-y: auto; backdrop-filter: blur(6px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  }
+  #panel h1 { margin: 0; font-size: 16px; letter-spacing: 2px; color: #eaf6f7; font-weight: 700; }
+  #panel h1 small { display: block; margin-top: 3px; font-size: 10px; letter-spacing: 2px; color: var(--dim); font-weight: 400; }
+  .hint { margin: 0; font-size: 11px; line-height: 1.6; color: var(--dim); }
+  .grp { font-size: 10px; letter-spacing: 2px; color: var(--dim); margin: 6px 0 2px; }
+  .wbtn {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 2px 0; padding: 5px 9px;
+    background: rgba(255, 255, 255, 0.03); color: var(--txt); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 7px;
+    font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color .12s, background .12s;
+  }
+  .wbtn:hover { border-color: var(--line); background: rgba(53, 224, 200, 0.08); }
+  .wbtn.on { border-color: var(--accent); background: rgba(53, 224, 200, 0.16); color: #fff; }
+  .wbtn em { font-style: normal; font-size: 10px; color: var(--dim); letter-spacing: 1px; }
+  .wbtn.on em { color: var(--accent); }
+  .opts { display: flex; flex-direction: column; gap: 6px; font-size: 12px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .opts label { display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
+  .opts input { accent-color: var(--accent); }
+  .fpbtn {
+    margin: 2px 0 4px; padding: 7px 9px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12px; line-height: 1.45;
+    background: rgba(240, 195, 106, 0.12); color: #f0c36a; border: 1px solid rgba(240, 195, 106, 0.4); text-align: left;
+  }
+  .fpbtn:hover { background: rgba(240, 195, 106, 0.22); }
+  #status { position: fixed; right: 16px; bottom: 14px; font-size: 12px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; pointer-events: none; }
+  #status b { color: var(--accent); font-weight: 600; }
+  #poseBar {
+    position: fixed; left: calc(50% + 132px); bottom: 18px; transform: translateX(-50%); display: none; gap: 8px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; backdrop-filter: blur(6px); flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 290px);
+  }
+  #poseBar.show { display: flex; }
+  #poseBar button { padding: 6px 11px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); color: var(--txt); font: inherit; font-size: 13px; cursor: pointer; }
+  #poseBar button:hover { border-color: var(--line); }
+  #poseBar button.on { border-color: var(--accent); background: rgba(53, 224, 200, 0.18); color: #fff; }
+  #poseBar .sep { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.15); margin: 0 4px; }
+  #poseBar .back { color: #f0c36a; border-color: rgba(240, 195, 106, 0.4); }
+  #poseTip { position: fixed; left: calc(50% + 132px); bottom: 70px; transform: translateX(-50%); display: none; font-size: 12px; color: var(--dim); background: var(--panel); padding: 4px 12px; border-radius: 6px; pointer-events: none; }
+  #poseTip.show { display: block; }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 1.9; padding: 30px; color: #f0c36a; }
+</style>
+</head>
+<body>
+<iframe id="stage"></iframe>
+
+<aside id="panel">
+  <h1>武器模型展示<small>LOWSPEC ARMORY VIEWER</small></h1>
+  <p class="hint">左键拖动旋转 · 滚轮缩放 · 双击复位</p>
+  <button class="fpbtn" id="fpBtn">月影刀 · 持刀姿势候选（第一人称实时预览）→</button>
+  <div class="opts">
+    <label><input type="checkbox" id="auto"> 自动旋转</label>
+    <label><input type="checkbox" id="hands"> 显示手部（只显示手套）</label>
+  </div>
+  <div id="list"></div>
+</aside>
+
+<div id="status">加载中…</div>
+<div id="poseTip"></div>
+<div id="poseBar"></div>
+<div id="err"></div>
+
+<script>
+/* 这个页面把游戏页嵌在 iframe 里，用游戏自己的渲染器把每把武器的视图模型摆到空中做 3D 展示。
+   必须通过本地服务器打开（http://127.0.0.1:8641/武器模型展示.html），file:// 直接双击会被浏览器拦截跨文档访问。 */
+(function () {
+  'use strict';
+  const frame = document.getElementById('stage');
+  const listEl = document.getElementById('list');
+  const statusEl = document.getElementById('status');
+  const errEl = document.getElementById('err');
+  const poseBar = document.getElementById('poseBar');
+  const poseTip = document.getElementById('poseTip');
+  const autoEl = document.getElementById('auto');
+  const handsEl = document.getElementById('hands');
+  const fpBtn = document.getElementById('fpBtn');
+
+  const FALLBACK = [
+    { id: 'rifle', name: '游骑兵 AR', category: 'primary' }, { id: 'smg', name: '蜂鸟 SMG', category: 'primary' },
+    { id: 'shotgun', name: '破门者', category: 'primary' }, { id: 'sniper', name: '幽灵', category: 'primary' },
+    { id: 'lmg', name: '收割者', category: 'primary' }, { id: 'pistol', name: '响尾蛇 P9', category: 'secondary' },
+    { id: 'magnum', name: '审判者 .44', category: 'secondary' }, { id: 'machinepistol', name: '蜂刺 G18', category: 'secondary' },
+    { id: 'dagger', name: '战术匕首', category: 'melee' }, { id: 'axe', name: '破门斧', category: 'melee' },
+    { id: 'katana', name: '月影刀', category: 'melee' }, { id: 'crowbar', name: '撬棍', category: 'melee' },
+    { id: 'grenade', name: '破片手雷', category: 'grenade' }
+  ];
+  const CAT = { primary: '主武器', secondary: '副武器', melee: '近战', grenade: '投掷' };
+
+  /* 月影刀持刀待机姿势候选（第一人称）：pos/rot 写进 MELEE_VIEW_OVERRIDES.katana。1 = 当前游戏里的中段架势（刀尖右上、刀面朝镜头，两手都在画面底部；
+     游戏里这个值由 buildMeleeClips 写入，这里只是同一组数字）。9 = 旧默认，留着对比 */
+  const KATANA_POSES = [
+    { name: '1 右侧持刀（当前）', pos: [0.145, -0.105, -0.50], rot: [0.4363, -0.8727, 0.6171] },
+    { name: '9 举刀指准星（旧）', pos: [0.25, -0.16, -0.52], rot: [0.10, 0.62, -0.20] },
+    { name: '2 中段直立',   pos: [0.13, -0.21, -0.56], rot: [0.60, 0.22, 0.10] },
+    { name: '3 低构平斜',   pos: [0.22, -0.23, -0.50], rot: [0.12, 0.44, 0.32] },
+    { name: '4 指向准星',   pos: [0.15, -0.17, -0.56], rot: [0.44, 0.40, 0.16] },
+    { name: '5 刃口上翻',   pos: [0.19, -0.16, -0.52], rot: [0.36, 0.26, 0.55] },
+    { name: '6 居中有倾',   pos: [0.11, -0.20, -0.58], rot: [0.52, 0.12, -0.08] },
+    { name: '7 中段靠右',   pos: [0.19, -0.22, -0.56], rot: [0.56, 0.16, 0.12] },
+    { name: '8 低位斜指',   pos: [0.20, -0.24, -0.50], rot: [0.22, 0.48, 0.24] }
+  ];
+
+  /* ---- 注入到 iframe 里运行的控制器（在游戏页的全局作用域求值） ---- */
+  function galleryBoot() {
+    const L = window.__lowspec, G = L.GAME;
+    if (!G.player) L.startLevel(0, false);
+    G.testMode = true;
+    const bodyKids = Array.from(document.body.children).filter(el => el.id !== 'gl');
+    for (const el of bodyKids) el.style.display = 'none';
+    // 展示补光：太阳光改从默认镜头方向斜上方打过来，并略微提亮（只影响本页内嵌的这一份游戏实例）
+    try {
+      const sd = [0.40, 0.74, 0.54], sl = Math.hypot(sd[0], sd[1], sd[2]);
+      for (let i = 0; i < 3; i++) SUN_DIR[i] = sd[i] / sl;
+      SUN_COLOR[0] = 1.5; SUN_COLOR[1] = 1.4; SUN_COLOR[2] = 1.24;
+      FILL_COLOR[0] = 0.44; FILL_COLOR[1] = 0.5; FILL_COLOR[2] = 0.6;
+    } catch (e) {}
+    document.documentElement.style.background = '#04070b';
+    document.body.style.background = '#04070b';
+    document.body.style.cursor = 'grab';
+    G.state = 'PAUSED';
+    for (let i = G.enemies.length - 1; i >= 0; i--) G.enemies.splice(i, 1);
+    G.pickups.length = 0; G.projectiles.length = 0; G.grenades.length = 0; G.effects.length = 0;
+    const p = G.player; p.hp = 1e9; p.vel = [0, 0, 0];
+    const SHOW = [0, 14, 0];
+    const holder = new Node3D(); holder.pos = SHOW.slice();
+    G.effects.push({ node: holder, gallery: true });
+    let grenadeView = null, curView = null;
+
+    function hiddenView(v) {
+      if (!v) return;
+      if (v.root) v.root.visible = false;
+      if (v.fistRoot) v.fistRoot.visible = false;
+    }
+    function hideAllViews() {
+      if (G.currentView) hiddenView(G.currentView);
+      if (curView) hiddenView(curView);
+      if (grenadeView) hiddenView(grenadeView);
+    }
+    function cloneModel(v, withHands) {
+      const isGlove = (n) => !!(n && (n.forearm || n.elbow || n.upperArm));   // addGlove 建出来的手套节点
+      const walk = (n) => {
+        const c = new Node3D();
+        if (n.mesh) c.mesh = n.mesh;
+        c.pos = n.pos.slice(); c.rot = n.rot.slice(); c.scale = n.scale.slice(); c.visible = n.visible;
+        for (const k of n.children) {
+          if (k === n.forearm || k === n.elbow || k === n.upperArm) continue;   // 长袖手臂不进展示（静置姿态很怪），只留手套
+          if (isGlove(k) && !withHands) continue;                                // 不显示手：跳过手套，挂在其上的物件（如手雷）仍在父节点下会被保留
+          const c2 = walk(k);
+          if (k === v.pin && v.pinLocal && v.rightHand) {
+            // 手雷保险销/拉环在视图模型里平时由动画摆到引信旁边，静止时在原点；这里按动画的公式摆到引信上
+            const rh = v.rightHand, pl = v.pinLocal;
+            const pw = rotateEulerVec(pl[0], pl[1], pl[2], rh.rot[0], rh.rot[1], rh.rot[2]);
+            c2.pos = [rh.pos[0] + pw[0], rh.pos[1] + pw[1], rh.pos[2] + pw[2]];
+            c2.rot = rh.rot.slice();
+          }
+          c.add(c2);
+        }
+        return c;
+      };
+      return walk(v.model);
+    }
+    function bboxOf(node) {
+      const tmp = new Node3D(); tmp.add(node); tmp.update(null);
+      const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+      const visit = (n) => {
+        if (n.mesh && n.visible && n.mesh.geo && n.mesh.geo.pos) {
+          const m = n.world, ps = n.mesh.geo.pos;
+          for (let i = 0; i < ps.length; i += 3) {
+            const x = ps[i], y = ps[i + 1], z = ps[i + 2];
+            const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+            const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+            const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+            if (wx < min[0]) min[0] = wx; if (wy < min[1]) min[1] = wy; if (wz < min[2]) min[2] = wz;
+            if (wx > max[0]) max[0] = wx; if (wy > max[1]) max[1] = wy; if (wz > max[2]) max[2] = wz;
+          }
+        }
+        for (const c of n.children) visit(c);
+      };
+      visit(node);
+      return { center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]] };
+    }
+    function getView(id) {
+      if (id === 'grenade') { if (!grenadeView) grenadeView = getGrenadeView(); return grenadeView; }
+      return getWeaponView(id);
+    }
+    const api = {
+      mode: 'model', id: null, hands: false, theta: 0.72, phi: 0.22, dist: 1.42, auto: false, pose: 0,
+      defTheta: 0.72, defPhi: 0.22, defDist: 1.42,
+      list() { return Object.keys(WEAPON_BY_ID).map(id => ({ id, name: WEAPON_BY_ID[id].name, short: WEAPON_BY_ID[id].short, category: WEAPON_BY_ID[id].category, kind: WEAPON_BY_ID[id].kind })); },
+      poses() { return KATANA_POSES; }
+    };
+    // 候选姿势表从父页面传进来（通过 postMessage 之前无法访问，这里由父页面在 boot 之后写 api.poseTable）
+    api.poseTable = [];
+    api.load = function (id, withHands) {
+      api.mode = 'model'; api.id = id; api.hands = !!withHands;
+      while (holder.children.length) holder.remove(holder.children[0]);
+      holder.visible = true;
+      const v = getView(id);
+      const clone = cloneModel(v, api.hands);
+      const bb = bboxOf(clone);
+      const dim = Math.max(bb.size[0], bb.size[1], bb.size[2], 0.05);
+      const s = 0.95 / dim;
+      const inner = new Node3D(); inner.scale = [s, s, s];
+      inner.pos = [-bb.center[0] * s, -bb.center[1] * s, -bb.center[2] * s];
+      inner.add(clone); holder.add(inner);
+      holder.update(null);
+      // 手部/手臂节点在 clone 里是静置姿态，IK 不会跑；这里在展示时把长袖收掉，只留手套（如果勾选了显示手部）
+      return { size: bb.size.map(x => +x.toFixed(3)), scale: +s.toFixed(3) };
+    };
+    api.fpStart = function (poseIdx) {
+      api.mode = 'fp'; api.pose = poseIdx || 0;
+      while (holder.children.length) holder.remove(holder.children[0]);
+      holder.visible = false;
+      // 切到月影刀第一人称视图
+      p.weaponId = 'katana'; p.slot = 'melee'; p.switchTimer = 0; p.reload = null; p.inspect = null; p.aiming = false;
+      p.boltCycle = null; p.pumpCycle = null; p.melee = null; p.treatment = null; p.hp = 1e9;
+      curView = getWeaponView('katana'); G.currentView = curView;
+      curView.root.visible = true; if (curView.fistRoot) curView.fistRoot.visible = true;
+      api.applyPose(api.pose);
+      api.fpT = 0;
+    };
+    api.applyPose = function (idx) {
+      const tb = api.poseTable || [];
+      const c = tb[idx] || tb[0]; if (!c) return;
+      api.pose = idx;
+      MELEE_VIEW_OVERRIDES.katana.pos = c.pos.slice(); MELEE_VIEW_OVERRIDES.katana.rot = c.rot.slice();
+    };
+    api.fpStop = function () {
+      api.mode = 'model';
+      if (curView) { curView.root.visible = false; if (curView.fistRoot) curView.fistRoot.visible = false; }
+    };
+    api.frame = function () {
+      // 隐藏游戏的所有 DOM 界面（防止菜单/暂停层重新显示）
+      for (let i = 0; i < bodyKids.length; i++) if (bodyKids[i].style.display !== 'none') bodyKids[i].style.display = 'none';
+      if (api.mode === 'fp') {
+        // 第一人称：固定站位，慢慢呼吸摆动，播放待机姿态
+        const yaw = 0, pitch = -0.02;
+        const baseX = 0, baseZ = 5, eye = PLAYER.eyeHeight;
+        p.pos[0] = baseX; p.pos[1] = 1.62 - eye; p.pos[2] = baseZ; p.vel = [0, 0, 0];
+        p.yaw = yaw; p.pitch = pitch; p.onGround = true; p.sprinting = false; p.aiming = false;
+        p.camShakeT = 0; p.camShake = [0, 0, 0]; p.landDip = 0;
+        p.bobPhase = (p.bobPhase + 0.035) % (Math.PI * 2000);
+        updateViewmodel(1 / 60);
+        updateCamera(5);
+        return;
+      }
+      if (api.auto) api.theta += 0.007;
+      const th = api.theta, ph = api.phi, d = api.dist, cph = Math.cos(ph);
+      const cx = SHOW[0] + Math.sin(th) * cph * d, cy = SHOW[1] + Math.sin(ph) * d, cz = SHOW[2] + Math.cos(th) * cph * d;
+      p.pos[0] = cx; p.pos[1] = cy - PLAYER.eyeHeight; p.pos[2] = cz;
+      const dx = SHOW[0] - cx, dy = SHOW[1] - cy, dz = SHOW[2] - cz;
+      p.yaw = Math.atan2(-dx, -dz); p.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      p.camShakeT = 0; p.camShake = [0, 0, 0]; p.landDip = 0; p.vel = [0, 0, 0];
+      hideAllViews();
+      updateCamera(5);
+    };
+    (function loop() { try { api.frame(); } catch (e) { console.error('gallery', e); } requestAnimationFrame(loop); })();
+    window.__gallery = api;
+    return true;
+  }
+
+  let api = null, cw = null, doc = null, booted = false, waiting = false;
+  let dragging = false, lx = 0, ly = 0;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function fail(msg) { errEl.style.display = 'flex'; errEl.innerHTML = msg; }
+
+  function waitForGame(tries) {
+    if (booted) return;
+    if (tries === 0) { if (waiting) return; waiting = true; }
+    if (tries > 150) {
+      waiting = false;
+      fail('没有等到游戏页面加载完成。<br>请确认本页是通过本地服务器打开的（例如 http://127.0.0.1:8641/武器模型展示.html），<br>并且同目录下有 低模火线(1).html；直接双击文件打开会被浏览器跨来源拦截。');
+      return;
+    }
+    let ok = false;
+    try {
+      cw = frame.contentWindow;
+      ok = !!(cw && cw.eval('typeof window.__lowspec !== "undefined" && __lowspec.GAME && __lowspec.GAME.state'));
+    } catch (e) { ok = false; }
+    if (ok) { waiting = false; boot(); return; }
+    setTimeout(() => waitForGame(tries + 1), 100);
+  }
+
+  function boot() {
+    if (booted) return;
+    booted = true;
+    try {
+      cw.eval('(' + galleryBoot.toString() + ')()');
+      api = cw.__gallery;
+      if (!api) throw new Error('no api');
+      api.poseTable = KATANA_POSES.map(p => ({ name: p.name, pos: p.pos, rot: p.rot }));
+    } catch (e) { fail('初始化失败：' + e.message); return; }
+    doc = frame.contentDocument;
+
+    // 先挂自己的交互，再挂截停游戏输入监听的拦截器（同目标同阶段按注册顺序执行，拦截器用 stopImmediatePropagation 所以必须后挂）
+
+    cw.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; dragging = true; lx = e.clientX; ly = e.clientY; doc.body.style.cursor = 'grabbing'; });
+    cw.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+      if (api.mode === 'model') {
+        api.theta -= dx * 0.008;
+        api.phi = clamp(api.phi + dy * 0.006, -1.15, 1.25);
+      }
+    });
+    cw.addEventListener('pointerup', () => { dragging = false; if (doc) doc.body.style.cursor = 'grab'; });
+    cw.addEventListener('blur', () => { dragging = false; });
+    cw.addEventListener('dblclick', () => { if (api.mode === 'model') resetView(); });
+    cw.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (api.mode !== 'model') return;
+      api.dist = clamp(api.dist * (e.deltaY > 0 ? 1.09 : 0.92), 0.6, 5.0);
+    }, { capture: true, passive: false });
+    // 截停游戏自己的输入监听：在 iframe window 的捕获阶段就地 stopImmediatePropagation，游戏的 document/canvas/window 冒泡监听全部收不到
+    const stop = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+    ['mousedown', 'mouseup', 'mousemove', 'pointerdown', 'pointerup', 'pointermove', 'click', 'dblclick', 'contextmenu', 'keydown', 'keyup', 'keypress', 'touchstart', 'touchmove'].forEach(t => cw.addEventListener(t, stop, true));
+
+    // 武器列表
+    let items = [];
+    try { items = api.list(); } catch (e) { items = FALLBACK; }
+    if (!items || !items.length) items = FALLBACK;
+    const order = ['primary', 'secondary', 'melee', 'grenade'];
+    let lastCat = null, curId = null;
+    const btnMap = {};
+    for (const cat of order) {
+      const group = items.filter(it => it.category === cat);
+      if (!group.length) continue;
+      const h = document.createElement('div'); h.className = 'grp'; h.textContent = CAT[cat] || cat; listEl.appendChild(h);
+      for (const it of group) {
+        const b = document.createElement('button'); b.className = 'wbtn';
+        b.innerHTML = '<span>' + it.name + '</span><em>' + it.id.toUpperCase() + '</em>';
+        b.addEventListener('click', () => { if (api.mode === 'fp') exitFp(); select(it.id); });
+        listEl.appendChild(b); btnMap[it.id] = b;
+      }
+    }
+    function select(id) {
+      curId = id;
+      for (const k in btnMap) btnMap[k].classList.toggle('on', k === id);
+      const info = api.load(id, handsEl.checked);
+      const it = items.find(x => x.id === id);
+      statusEl.innerHTML = '<b>' + (it ? it.name : id) + '</b> · 尺寸 ' + info.size.map(v => v.toFixed(2)).join(' × ') + ' m';
+    }
+    function resetView() { api.theta = api.defTheta; api.phi = api.defPhi; api.dist = api.defDist; }
+    autoEl.addEventListener('change', () => { api.auto = autoEl.checked; });
+    handsEl.addEventListener('change', () => { if (api.mode === 'model' && curId) select(curId); });
+
+    // 月影刀持刀姿势候选（第一人称实时预览）
+    function enterFp(idx) {
+      api.fpStart(idx == null ? api.pose : idx);
+      for (const k in btnMap) btnMap[k].classList.remove('on');
+      btnMap['katana'] && btnMap['katana'].classList.add('on');
+      poseBar.classList.add('show'); poseTip.classList.add('show');
+      poseTip.textContent = '第一人称实时预览：点数字切换持刀姿势，挑好告诉我要哪一号';
+    }
+    function exitFp() { api.fpStop(); poseBar.classList.remove('show'); poseTip.classList.remove('show'); if (curId) select(curId); }
+    fpBtn.addEventListener('click', () => { enterFp(0); });
+    function buildPoseBar() {
+      poseBar.innerHTML = '';
+      KATANA_POSES.forEach((p, i) => {
+        const b = document.createElement('button'); b.textContent = p.name;
+        b.addEventListener('click', () => enterFp(i));
+        poseBar.appendChild(b);
+      });
+      const sep = document.createElement('div'); sep.className = 'sep'; poseBar.appendChild(sep);
+      const back = document.createElement('button'); back.className = 'back'; back.textContent = '← 返回模型展示';
+      back.addEventListener('click', exitFp); poseBar.appendChild(back);
+    }
+    buildPoseBar();
+    // 高亮当前姿势按钮
+    setInterval(() => {
+      if (!api) return;
+      const btns = poseBar.querySelectorAll('button:not(.back)');
+      btns.forEach((b, i) => b.classList.toggle('on', api.mode === 'fp' && api.pose === i));
+    }, 200);
+
+    select('rifle');
+  }
+
+  // 只导航一次：带缓存破坏参数加载游戏页（改了模型刷新就能看到最新版本），再等它初始化完成
+  frame.addEventListener('load', () => setTimeout(() => waitForGame(0), 300));
+  frame.src = '低模火线(1).html?v=' + Date.now();
+})();
+</script>
+</body>
+</html>
