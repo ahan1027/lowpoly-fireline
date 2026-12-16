@@ -101,7 +101,7 @@
   /* 月影刀持刀待机姿势候选（第一人称）：pos/rot 写进 MELEE_VIEW_OVERRIDES.katana。1 = 当前游戏里的中段架势（刀尖右上、刀面朝镜头，两手都在画面底部；
      游戏里这个值由 buildMeleeClips 写入，这里只是同一组数字）。9 = 旧默认，留着对比 */
   const KATANA_POSES = [
-    { name: '1 右侧持刀（当前）', pos: [0.145, -0.105, -0.50], rot: [0.4363, -0.8727, 0.6171] },
+    { name: '1 横刀护面（当前）', pos: [0.02152, 0.04859, -0.45401], rot: [0.06981, 1.0821, -0.35968] },
     { name: '9 举刀指准星（旧）', pos: [0.25, -0.16, -0.52], rot: [0.10, 0.62, -0.20] },
     { name: '2 中段直立',   pos: [0.13, -0.21, -0.56], rot: [0.60, 0.22, 0.10] },
     { name: '3 低构平斜',   pos: [0.22, -0.23, -0.50], rot: [0.12, 0.44, 0.32] },
@@ -229,6 +229,9 @@
       curView = getWeaponView('katana'); G.currentView = curView;
       curView.root.visible = true; if (curView.fistRoot) curView.fistRoot.visible = true;
       api.applyPose(api.pose);
+      // 预览固定显示"中段架势"本身：把姿势权重和冷却清掉，别让站久了自动切到下段、或残留的挥刀冷却干扰
+      p.sinceMelee = 0; p.fireCooldown = 0; p.melee = null;
+      if (curView.stanceW) { curView.stanceW.low = 0; curView.stanceW.high = 0; curView.stanceW.threat = false; }
       api.fpT = 0;
     };
     api.applyPose = function (idx) {
@@ -252,6 +255,8 @@
         p.yaw = yaw; p.pitch = pitch; p.onGround = true; p.sprinting = false; p.aiming = false;
         p.camShakeT = 0; p.camShake = [0, 0, 0]; p.landDip = 0;
         p.bobPhase = (p.bobPhase + 0.035) % (Math.PI * 2000);
+        p.sinceMelee = 0; p.melee = null;      // 预览保持中段架势（不因"站久了"切到下段）
+        if (curView.stanceW) { curView.stanceW.low = 0; curView.stanceW.high = 0; curView.stanceW.threat = false; curView.stanceW.t = 1e9; }
         updateViewmodel(1 / 60);
         updateCamera(5);
         return;

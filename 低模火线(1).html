@@ -6705,21 +6705,8 @@ const INSPECT_CHOREOS = {
     // 左右翻看斧刃与后锤
     { dur: 4.2, rot: [[0.00, 0, 0, 0], [0.12, 0.10, -0.15, 0.35], [0.30, 0.14, -0.40, 1.15], [0.44, 0.14, -0.40, 1.15],
                       [0.62, 0.10, 0.45, -0.85], [0.74, 0.10, 0.45, -0.85], [0.90, 0.05, 0, 0.05], [1, 0, 0, 0]] }],
-  katana: [
-    // 仿 EX.0 太刀检视：刀先垂下出画，再双手举到左上方、刀身斜着横在面前展示（停一停），然后放回。
-    // pole：展示期间右肘改为朝下，小臂才不会横在镜头中间挡住刀身
-    { dur: 3.4, rot: [[0.00, 0, 0, 0], [0.08, -0.356, 0.008, -0.027], [0.18, 0.17, -1.561, 0.156], [0.30, -0.45, -1.287, -0.217], [0.74, -0.45, -1.24, -0.217], [0.88, -0.046, -1.324, 0.221], [1, 0, 0, 0]],
-      pos: [[0, 0, 0, 0], [0.08, 0, -0.24, 0.04], [0.18, 0, -0.12, 0], [0.30, -0.39, 0.16, -0.051], [0.74, -0.39, 0.16, -0.051], [0.88, 0, -0.18, 0.02], [1, 0, 0, 0]],
-      pole: [[0, 0.9, -0.4, 0.12], [0.10, 0.9, -0.4, 0.12], [0.26, -0.2, -1, 0.3], [0.80, -0.2, -1, 0.3], [0.94, 0.9, -0.4, 0.12], [1, 0.9, -0.4, 0.12]] },
-    // 单手画圆花（左手松开握柄，刀尖在前方画一圈）
-    { dur: 4.8, rot: [[0.00, 0, 0, 0], [0.14, 0.15, -0.10, 0.10], [0.24, 0.08, 0.30, 0.15], [0.32, -0.10, 0.70, 0.15], [0.42, -0.46, 0.34, 0.15],
-                      [0.52, -0.48, -0.30, 0.15], [0.62, 0.02, -0.72, 0.15], [0.72, 0.48, -0.24, 0.15], [0.80, 0.30, 0.26, 0.12], [0.90, 0.08, 0.02, 0.06], [1.00, 0, 0, 0]],
-      pos: [[0, 0, 0, 0], [0.14, 0, 0.02, 0], [0.24, 0, 0.03, -0.05], [0.80, 0, 0.03, -0.05], [0.90, 0, 0.01, -0.01], [1, 0, 0, 0]],
-      lh: [[0, 0, 0, 0], [0.12, -0.07, -0.10, 0.10], [0.22, -0.09, -0.13, 0.13], [0.78, -0.09, -0.13, 0.13], [0.88, -0.03, -0.04, 0.04], [1, 0, 0, 0]] },
-    // 看刀镡与握柄
-    { dur: 4.2, rot: [[0.00, 0, 0, 0], [0.12, 0.35, 0, 0.10], [0.30, 0.95, 0.50, -0.30], [0.44, 0.95, 0.50, -0.30],
-                      [0.62, 0.95, 0.50, 0.50], [0.74, 0.95, 0.50, 0.50], [0.90, 0.20, 0.05, 0.05], [1, 0, 0, 0]],
-      pos: [[0, 0, 0, 0], [0.12, 0, 0.03, -0.03], [0.30, -0.02, 0.05, -0.04], [0.74, -0.02, 0.05, -0.04], [0.90, 0, 0.01, -0.01], [1, 0, 0, 0]] }],
+  // 月影刀：检视由动作片段驱动（buildMeleeClips 里把三套检视片段的时长表填进来）
+  katana: [],
   crowbar: [{ dur: 4.2, rot: _meleeRotA },
     // 绕杆轴转腕（羊角钩绕杆转一圈），再翻腕看钩头
     { dur: 4.4, rot: [[0.00, 0, 0, 0], [0.10, 0.15, 0, 0.10], [0.20, 0.22, 0, 0.05], [0.46, 0.22, 0, TAU + 0.05], [0.56, 0.22, 0, TAU + 0.05],
@@ -6744,7 +6731,7 @@ function toggleInspect() {
   const p = GAME.player;
   if (!p) return;
   if (p.inspect) { stopInspect(); return; }
-  if (p.reload || p.switchTimer > 0 || p.treatment) return;
+  if (p.reload || p.switchTimer > 0 || p.treatment || p.melee) return;
   const w = getActiveWeapon();
   if (!w || w.kind === 'grenade') return;
   const list = INSPECT_CHOREOS[w.id] || INSPECT_CHOREOS._gun;
@@ -6957,8 +6944,12 @@ function startMeleeSwing(heavy) {
   if (clip) {
     // 起手姿态 = 当前实际姿态（上一刀没收完就接着出，也从这个姿态过渡过去）
     const v = GAME.currentView, from = newMeleePose(), ap = v && v.meleeApplied;
-    if (ap) { from.p = ap.p.slice(); from.q = ap.q.slice(); from.lh = ap.lh.slice(); from.rh = ap.rh.slice(); from.pr = ap.pr; from.pl = ap.pl; }
-    else { from.p = clips.stances.ready.p.slice(); from.q = clips.stances.ready.q.slice(); }
+    if (ap) { from.p = ap.p.slice(); from.q = ap.q.slice(); from.lh = ap.lh.slice(); from.rh = ap.rh.slice(); from.pr = ap.pr; from.pl = ap.pl; from.ar = ap.ar ? ap.ar.slice() : null; from.al = ap.al ? ap.al.slice() : null; }
+    else {
+      const R = clips.stances.ready;
+      from.p = R.p.slice(); from.q = R.q.slice();
+      from.ar = R.ar ? R.ar.slice() : null; from.al = R.al ? R.al.slice() : null;
+    }
     p.melee.hitT = clip.hit; p.melee.clip = clip; p.melee.combo = combo; p.melee.from = from;
   }
   p.sinceMelee = 0;
@@ -8077,6 +8068,17 @@ function evalMeleeClip(clip, t, from, out) {
     for (let c = 0; c < 3; c++) r[c] = src[c] + (dst[c] - src[c]) * e;
     out[name] = r;
   }
+  // 肩锚点（握刀的手举高时肩跟着抬）：关键姿势没写就沿用起手时的值（再没有就是默认肩位），线性过渡
+  for (const name of ['ar', 'al']) {
+    const def = name === 'ar' ? VIEW_SHOULDER['1'] : VIEW_SHOULDER['-1'];
+    const carry = from && from[name] ? from[name] : def;
+    const dstI = mcFind(K, i, name), srcI = dstI >= 0 ? mcFind(K, dstI - 1, name) : -1;
+    const dst = dstI >= 0 ? K[dstI][name] : carry;
+    const src = srcI >= 0 ? K[srcI][name] : carry;
+    const o = out[name] || (out[name] = [0, 0, 0]);
+    if (dstI === i) for (let c = 0; c < 3; c++) o[c] = src[c] + (dst[c] - src[c]) * e;
+    else for (let c = 0; c < 3; c++) o[c] = dst[c];
+  }
   return out;
 }
 /* 镜头层：clip.cam = [[t, roll, pitch, yaw, fov], ...]（度），分段平滑；没写到的时刻取前一个关键帧的值 */
@@ -8093,8 +8095,8 @@ function evalMeleeCam(clip, t, out) {
   return out;
 }
 /* 近战武器的架势和动作片段（姿态 = 视图空间里的绝对值：握点位置 p、朝向 q）。
-   月影刀：刀尖指右上前方、刀面朝上对着镜头、刃口朝右下——两条前臂分别从画面底部两侧顺着刀柄伸上来，两腕都不拧。
-   持握架势：ready 中段 / low 下段（放松时垂刀）/ high 上段（近处有敌人时举刀）。
+   月影刀：右手单手握柄举到脸前，刀横在面前、刀尖朝左微微上扬，刀面朝镜头、刃口朝下；左手松开垂在左下（画面外）。
+   持握架势：ready 中段（横刀护面）/ low 下段（垂刀放松）/ high 上段（举刀警戒）；挥砍片段仍是双手握柄。
    每一刀播完都停在收势姿势上，连击的下一刀从收势直接接（见 updateViewmodel 的 meleeRest）；停手半秒后平滑回到架势。 */
 const MELEE_HIT_AT = { dagger: [0.34, 0.46], axe: [0.40, 0.58], katana: [0.26, 0.27], crowbar: [0.38, 0.56] };   // 各武器原来的命中点（占挥击时长的比例）
 const MELEE_CLIPS = {};
@@ -8140,19 +8142,82 @@ function meleeClipTemplates(AX, o) {
   const CAM = [0, 0.3, 1];
   const flat = (d, w) => w ? hFace(d, w) : [0, 1, 0];           // 刀类：刀面朝 w（没给就刀背朝上 = 刀身侧面朝镜头）
   const edge = (d, w, cut) => cut ? [-cut[0], -cut[1], -cut[2]] : [0, 1, 0];      // 斧：斧背背朝挥动方向，刃口正好朝着砍下去的方向
-  // —— 月影刀：各架势和握持基准显式给 ——
+  // —— 月影刀：单手横刀护面（参考草图）——右手握柄举到脸前，刀横在面前、刀尖朝左微微上扬，刀面朝镜头、刃口朝下；
+  //    左手松开柄、自然垂在左下（画面外）。握刀的手举到眼前时肩跟着抬（ar / al 肩锚点），手臂才不会被拉直。
+  //    姿势按"刀尖朝向 yaw / pitch + 绕刀轴的滚转 roll + 右腕在视图空间的落点 wrist + 肩抬升 lift + 左手落点"来写。
   const AXK = MELEE_AXES.katana;
-  const ready = meleeClipKey(AXK, 0, [0.145, -0.105, -0.50], bladeDir(50, 25), hFace(bladeDir(50, 25), CAM));
-  // 下段：刀身横在右下、刀尖朝右，这样看到的是刀柄侧面而不是刀尾帽
-  const low = meleeClipKey(AXK, 0, [0.12, -0.195, -0.47], bladeDir(80, -20), hFace(bladeDir(80, -20), [0, 1, 0.5]));
-  const high = meleeClipKey(AXK, 0, [0.126, -0.083, -0.499], bladeDir(35, 62), hFace(bladeDir(35, 62), [0, 0.1, 1]));
-  const spr = meleeClipKey(AXK, 0, [0.20, -0.21, -0.455], bladeDir(78, -40), hFace(bladeDir(78, -40), [0, 0.9, 0.7]));   // 冲刺：压低，刀尖拖向右下
-  // 持握基准姿态（走路起伏、摆动）= 中段架势本身，待机时片段的偏移为零；检视仍用它原来那套编排，基准朝向单独给
+  const SCL = VIEW_BASE.melee.scale;
+  // 右手 / 左手腕在模型局部的位置（手套位置 + 手套旋转后的腕锚点；腕锚点见 armSpec 的 grip / support 手型）
+  const KWRv = rotateEulerVec(0.03872, 0.04272, 0.04, -0.18, 0, 0.12), KWLv = rotateEulerVec(-0.03872, 0.04272, 0.04, -0.18, 0, 0.10);   // 月影刀两手都是 melee 的 support 手型，腕锚点 ±0.03872
+  const KWR = [KWRv[0], -0.050 + KWRv[1], 0.064 + KWRv[2]];
+  const KWL = [-0.002 + KWLv[0], -0.050 + KWLv[1], 0.185 + KWLv[2]];
+  const REST_L = [-0.17, -0.30, -0.43];      // 左手松开时垂在左下（画面外）
+  const rotAxis = (v, k, a) => {            // v 绕单位轴 k 转 a 弧度
+    const c = Math.cos(a), s = Math.sin(a), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2], cr = cross3(k, v);
+    return [v[0] * c + cr[0] * s + k[0] * d * (1 - c), v[1] * c + cr[1] * s + k[1] * d * (1 - c), v[2] * c + cr[2] * s + k[2] * d * (1 - c)];
+  };
+  const kPos = (yaw, pitch, roll, wrist, lift, lhAt) => {
+    const d = norm3(bladeDir(yaw, pitch));
+    let h = hFace(d, CAM);
+    if (roll) h = rotAxis(h, d, roll * DEG);
+    h = norm3(h);
+    const q = quatAim(AXK, d, h);
+    const w = quatRotate(q, KWR);
+    const p = [wrist[0] - SCL * w[0], wrist[1] - SCL * w[1], wrist[2] - SCL * w[2]];
+    const o = { ar: [0.20, -0.47 + lift, -0.19], al: [-0.20, -0.46 + lift, -0.17] };
+    if (lhAt) {          // 左手落点换算成相对柄上原位的手偏移（模型局部坐标，lh = [dx,dy,dz,rx,ry,rz]）
+      const loc = quatRotate(quatConj(q), [lhAt[0] - p[0], lhAt[1] - p[1], lhAt[2] - p[2]]);
+      o.lh = [loc[0] / SCL - KWL[0], loc[1] / SCL - KWL[1], loc[2] / SCL - KWL[2], 0, 0, 0];
+    }
+    return { p, d, h, o };
+  };
+  const K = (t, yaw, pitch, roll, wrist, lift, lhAt, e) => {
+    const k = kPos(yaw, pitch, roll, wrist, lift, lhAt);
+    return meleeClipKey(AXK, t, k.p, k.d, k.h, e, k.o);
+  };
+  // 中段（横刀护面）/ 下段（垂刀放松）/ 上段（举刀警戒）/ 冲刺（压到左下）
+  const ready = K(0, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L);
+  const low = K(0, -58, -20, 0, [0.15, -0.085, -0.46], 0.03, [-0.17, -0.33, -0.44]);
+  const high = K(0, -58, 24, 0, [0.12, 0.045, -0.45], 0.09, REST_L);
+  const spr = K(0, -82, -36, 0, [0.17, -0.16, -0.46], 0.02, [-0.17, -0.34, -0.44]);
   const kb = MELEE_VIEW_OVERRIDES.katana;
   kb.pos = ready.p.slice(); kb.rot = eulerFromQuat(ready.q);
   kb.sprint = spr.p.slice(); kb.sprintRot = eulerFromQuat(spr.q);
-  kb.inspectRot = [0.055, 0.217, -0.07];
-  MELEE_CLIPS.katana = Object.assign({ stances: { ready, low, high } }, meleeClipTemplates(AXK, { ts: 1, th: 1, face: flat }));
+  kb.inspectRot = kb.rot.slice();
+  // —— 检视（三套片段，单手握柄）：刀身始终横在画面前方、刀尖朝左或左上方，绝不把刀尖指向自己；刀面朝镜头，滚转只在小角度内来回
+  const io = [2, 2], settle = [1.6, 1.6];
+  const ki = (t, yaw, pitch, roll, wrist, lift, e) => K(t, yaw, pitch, roll, wrist, lift, REST_L, e);
+  const insp = [
+    // 1 举刀端详：把刀抬成左上斜线，来回滚转看刃文
+    { dur: 3.30, hit: 0, keys: [
+      K(0, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L),
+      ki(0.55, -54, 21, 0, [0.135, 0.04, -0.44], 0.095, io),
+      ki(1.15, -52, 19, -24, [0.135, 0.04, -0.44], 0.10, io),
+      ki(1.75, -54, 16, 22, [0.135, 0.038, -0.44], 0.095, io),
+      ki(2.30, -54, 20, 0, [0.135, 0.04, -0.44], 0.095, io),
+      ki(2.75, -58, 12, 0, [0.12, 0.037, -0.442], 0.085, io),
+      K(3.30, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L, settle)] },
+    // 2 转腕看刀：刀身往右上摆，手腕左右滚转，依次露出刀镡和两侧刃面
+    { dur: 3.50, hit: 0, keys: [
+      K(0, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L),
+      ki(0.50, -52, 12, 0, [0.14, 0.037, -0.445], 0.09, io),
+      ki(1.10, -48, 18, -40, [0.15, 0.04, -0.44], 0.10, io),
+      ki(1.70, -50, 18, 20, [0.145, 0.04, -0.44], 0.10, io),
+      ki(2.25, -47, 14, -14, [0.15, 0.036, -0.445], 0.095, io),
+      ki(2.80, -55, 10, 0, [0.125, 0.036, -0.443], 0.085, io),
+      K(3.50, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L, settle)] },
+    // 3 看刀镡与握柄：刀身斜立指向前上方，刀镡面转向镜头，柄举近
+    { dur: 3.25, hit: 0, keys: [
+      K(0, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L),
+      ki(0.55, -38, 16, 0, [0.15, 0.045, -0.42], 0.09, io),
+      ki(1.10, -24, 28, 6, [0.155, 0.05, -0.40], 0.10, io),
+      ki(1.75, -27, 25, -12, [0.15, 0.05, -0.405], 0.10, io),
+      ki(2.20, -24, 28, 4, [0.155, 0.05, -0.40], 0.10, io),
+      ki(2.70, -44, 14, 0, [0.14, 0.04, -0.43], 0.085, io),
+      K(3.25, -62, 4, 0, [0.11, 0.035, -0.44], 0.075, REST_L, settle)] }
+  ];
+  INSPECT_CHOREOS.katana = insp.map(c => ({ dur: c.dur, clip: c }));      // 检视时长表跟着片段走
+  MELEE_CLIPS.katana = Object.assign({ stances: { ready, low, high }, inspect: insp }, meleeClipTemplates(AXK, { ts: 1, th: 1, face: flat }));
   // —— 其余近战：待机姿态沿用原来的（MELEE_VIEW_OVERRIDES 的 pos / rot），下段 / 上段由它俯仰推出来 ——
   const derived = (id, o) => {
     const AX = MELEE_AXES[id], base = MELEE_VIEW_OVERRIDES[id], q = quatFromEuler(base.rot[0], base.rot[1], base.rot[2]);
@@ -8175,6 +8240,7 @@ function meleeClipTemplates(AX, o) {
 function cloneMeleePose(a) {
   const c = newMeleePose();
   c.p = a.p.slice(); c.q = a.q.slice(); c.lh = a.lh.slice(); c.rh = a.rh.slice(); c.pr = a.pr || null; c.pl = a.pl || null;
+  c.ar = a.ar ? a.ar.slice() : null; c.al = a.al ? a.al.slice() : null;
   return c;
 }
 function meleeIdlePose(v, clips, out, dt) {
@@ -8182,12 +8248,14 @@ function meleeIdlePose(v, clips, out, dt) {
   const r = v.meleeRest;
   if (!r) return;
   r.t += dt;
-  if (r.t <= 0.22) { out.p = r.pose.p.slice(); out.q = r.pose.q.slice(); out.lh = r.pose.lh.slice(); out.rh = r.pose.rh.slice(); out.pr = r.pose.pr; out.pl = r.pose.pl; return; }
+  if (r.t <= 0.22) { out.p = r.pose.p.slice(); out.q = r.pose.q.slice(); out.lh = r.pose.lh.slice(); out.rh = r.pose.rh.slice(); out.pr = r.pose.pr; out.pl = r.pose.pl; if (r.pose.ar) out.ar = r.pose.ar.slice(); if (r.pose.al) out.al = r.pose.al.slice(); return; }
   if (r.t >= 0.52) { v.meleeRest = null; return; }
   const u = smoothstep(0.22, 0.52, r.t);
   for (let c = 0; c < 3; c++) out.p[c] = r.pose.p[c] + (out.p[c] - r.pose.p[c]) * u;
   quatSlerp(r.pose.q, out.q, u, out.q);
   for (const name of ['lh', 'rh']) for (let c = 0; c < 6; c++) out[name][c] = r.pose[name][c] + (out[name][c] - r.pose[name][c]) * u;
+  if (r.pose.ar && out.ar) for (let c = 0; c < 3; c++) out.ar[c] = r.pose.ar[c] + (out.ar[c] - r.pose.ar[c]) * u;
+  if (r.pose.al && out.al) for (let c = 0; c < 3; c++) out.al[c] = r.pose.al[c] + (out.al[c] - r.pose.al[c]) * u;
   out.pr = null; out.pl = null;
 }
 /* 把一个绝对姿态（握点位置、朝向、手偏移）直接写到视图模型上，人体工学检查用 */
@@ -8237,17 +8305,20 @@ function meleeArmReport(w, pose) {
   const save = { p: v.root.pos.slice(), r: v.root.rot.slice(), q: v.root.quat && v.root.quat.slice(), s: v.root.scale.slice(),
     ip: v.inspectPivot.pos.slice(), ir: v.inspectPivot.rot.slice(),
     lh: v.leftHand && [v.leftHand.pos.slice(), v.leftHand.rot.slice()], rh: v.rightHand && [v.rightHand.pos.slice(), v.rightHand.rot.slice()],
-    lp: v.leftHand && v.leftHand.ikPole, rp: v.rightHand && v.rightHand.ikPole };
+    lp: v.leftHand && v.leftHand.ikPole, rp: v.rightHand && v.rightHand.ikPole,
+    la: v.leftHand && v.leftHand.ikAnchor, ra: v.rightHand && v.rightHand.ikAnchor };
   v.root.pos = pose.p.slice(); v.root.quat = pose.q.slice();
   v.root.scale = [VIEW_BASE.melee.scale, VIEW_BASE.melee.scale, VIEW_BASE.melee.scale];
   v.inspectPivot.pos = [0, 0, 0]; v.inspectPivot.rot = [0, 0, 0];
   v.leftHand.ikPole = pose.pl || null; v.rightHand.ikPole = pose.pr || null;
+  v.leftHand.ikAnchor = pose.al || null; v.rightHand.ikAnchor = pose.ar || null;
   meleeHandsApply(v, pose);
   const res = meleeArmMetrics(v);
   v.root.pos = save.p; v.root.rot = save.r; v.root.quat = save.q; v.root.scale = save.s; v.inspectPivot.pos = save.ip; v.inspectPivot.rot = save.ir;
   if (save.lh) { v.leftHand.pos = save.lh[0]; v.leftHand.rot = save.lh[1]; }
   if (save.rh) { v.rightHand.pos = save.rh[0]; v.rightHand.rot = save.rh[1]; }
   v.leftHand.ikPole = save.lp; v.rightHand.ikPole = save.rp;
+  v.leftHand.ikAnchor = save.la; v.rightHand.ikAnchor = save.ra;
   return res;
 }
 /* 持握架势：ready 中段 / low 下段（放松） / high 上段（警戒）。按情境切换，权重阻尼过渡，片段结束回到中段：
@@ -8277,21 +8348,34 @@ function updateMeleeStance(v, p, dt) {
 const _msq = [0, 0, 0, 1];
 function stanceMeleePose(v, clips, out) {
   const S = clips.stances, st = v.stanceW;
+  const A0 = S.ready.ar || VIEW_SHOULDER['1'], A1 = S.low.ar || VIEW_SHOULDER['1'], A2 = S.high.ar || VIEW_SHOULDER['1'];
+  const B0 = S.ready.al || VIEW_SHOULDER['-1'], B1 = S.low.al || VIEW_SHOULDER['-1'], B2 = S.high.al || VIEW_SHOULDER['-1'];
+  const L0 = S.ready.lh || _mcZero6, L1 = S.low.lh || _mcZero6, L2 = S.high.lh || _mcZero6;
+  if (!out.ar) out.ar = [0, 0, 0]; if (!out.al) out.al = [0, 0, 0];
   quatSlerp(S.ready.q, S.low.q, st.low, out.q);
-  for (let c = 0; c < 3; c++) out.p[c] = S.ready.p[c] + (S.low.p[c] - S.ready.p[c]) * st.low;
+  for (let c = 0; c < 3; c++) {
+    out.p[c] = S.ready.p[c] + (S.low.p[c] - S.ready.p[c]) * st.low;
+    out.ar[c] = A0[c] + (A1[c] - A0[c]) * st.low;
+    out.al[c] = B0[c] + (B1[c] - B0[c]) * st.low;
+  }
+  for (let c = 0; c < 6; c++) { out.lh[c] = L0[c] + (L1[c] - L0[c]) * st.low; out.rh[c] = 0; }
   if (st.high > 0.001) {
     quatSlerp(out.q, S.high.q, st.high, _msq);
     for (let c = 0; c < 4; c++) out.q[c] = _msq[c];
-    for (let c = 0; c < 3; c++) out.p[c] += (S.high.p[c] - out.p[c]) * st.high;
+    for (let c = 0; c < 3; c++) {
+      out.p[c] += (S.high.p[c] - out.p[c]) * st.high;
+      out.ar[c] += (A2[c] - out.ar[c]) * st.high;
+      out.al[c] += (B2[c] - out.al[c]) * st.high;
+    }
+    for (let c = 0; c < 6; c++) out.lh[c] += (L2[c] - out.lh[c]) * st.high;
   }
   const rt = GAME.realTime, am = 1 - st.high * 0.6;
   out.p[0] += Math.sin(rt * 0.8) * 0.005 * am;
   out.p[1] += Math.sin(rt * 1.27 + 1.0) * 0.004 * am;
-  for (let c = 0; c < 6; c++) { out.lh[c] = 0; out.rh[c] = 0; }
   out.pr = null; out.pl = null;
   return out;
 }
-function newMeleePose() { return { p: [0, 0, 0], q: [0, 0, 0, 1], lh: [0, 0, 0, 0, 0, 0], rh: [0, 0, 0, 0, 0, 0], pr: null, pl: null }; }
+function newMeleePose() { return { p: [0, 0, 0], q: [0, 0, 0, 1], lh: [0, 0, 0, 0, 0, 0], rh: [0, 0, 0, 0, 0, 0], pr: null, pl: null, ar: VIEW_SHOULDER['1'].slice(), al: VIEW_SHOULDER['-1'].slice() }; }
 function updateViewmodel(dt) {
   const p = GAME.player;
   const v = GAME.currentView;
@@ -8299,8 +8383,8 @@ function updateViewmodel(dt) {
   const w = getActiveWeapon();
   if (!w) return;
   // 肘部朝向的覆盖值（检视编排按帧给）每帧先清掉，不带到别的武器/别的动作上
-  if (v.rightHand) { v.rightHand.ikPole = null; v.rightHand.ikNat = 0; }
-  if (v.leftHand) { v.leftHand.ikPole = null; v.leftHand.ikNat = 0; }
+  if (v.rightHand) { v.rightHand.ikPole = null; v.rightHand.ikNat = 0; v.rightHand.ikAnchor = null; }
+  if (v.leftHand) { v.leftHand.ikPole = null; v.leftHand.ikNat = 0; v.leftHand.ikAnchor = null; }
   if (p.treatment) { updateTreatmentView(dt); return; }
   if (w.kind === 'grenade') { updateGrenadeViewModel(dt); return; }
   const base = (w.category === 'melee' && MELEE_VIEW_OVERRIDES[w.id])
@@ -8672,9 +8756,15 @@ function updateViewmodel(dt) {
   const clips = w.category === 'melee' ? MELEE_CLIPS[w.id] : null;
   if (clips) {
     /* 有动作片段的近战武器：持握基准（摆动、走路起伏）单独阻尼，动作片段 / 架势相对中段架势的偏移直接叠上去——
-       片段自己已经带了缓动和加速，不再被阻尼抹平 */
+       片段自己已经带了缓动和加速，不再被阻尼抹平。检视也可以是片段（clips.inspect）：姿态是视图空间绝对值，从架势起、回到架势 */
+    const R = clips.stances.ready, readyQ = R.q;
+    const iclip = inspecting && clips.inspect ? (clips.inspect[p.inspect.variant] || clips.inspect[0]) : null;
     if (!v.basePos) { v.basePos = [px, py, pz]; v.baseRot = [rx, ry, rz]; }
     const tp = [px, py, pz], tr = [rx, ry, rz];
+    if (iclip) {          // 片段式检视：基准固定在中段架势上（下面 root = basePos + pose − R.p 就正好等于片段里的绝对姿态）
+      const re = v.readyEuler || (v.readyEuler = eulerFromQuat(readyQ));
+      for (let c = 0; c < 3; c++) { tp[c] = R.p[c]; tr[c] = re[c]; }
+    }
     for (let c = 0; c < 3; c++) { v.basePos[c] = damp(v.basePos[c], tp[c], rootEase, dt); v.baseRot[c] = damp(v.baseRot[c], tr[c], rootEase, dt); }
     updateMeleeStance(v, p, dt);
     const swinging = !!(p.melee && p.melee.weaponId === w.id);
@@ -8683,6 +8773,9 @@ function updateViewmodel(dt) {
     if (swinging) {
       evalMeleeClip(p.melee.clip, p.melee.t + Math.min(GAME.acc, GAME.fixedDt), p.melee.from, pose);
       v.meleeLiveT = p.melee.t; v.meleeLiveDur = p.melee.duration; v.meleeLive = true;
+    } else if (iclip) {
+      v.meleeLive = false; v.meleeRest = null;
+      evalMeleeClip(iclip, p.inspect.t + Math.min(GAME.acc, GAME.fixedDt), null, pose);
     } else {
       if (v.meleeLive) {           // 片段刚播完：自然播到底的，把收势姿势留住，连击的下一刀从这个姿势接
         v.meleeLive = false;
@@ -8690,8 +8783,8 @@ function updateViewmodel(dt) {
       }
       meleeIdlePose(v, clips, pose, dt);
     }
-    const R = clips.stances.ready, readyQ = R.q, bq = quatFromEuler(v.baseRot[0], v.baseRot[1], v.baseRot[2]);
-    if (inspecting) {              // 检视时固定在中段架势上，不让架势切换把刀带走
+    const bq = quatFromEuler(v.baseRot[0], v.baseRot[1], v.baseRot[2]);
+    if (inspecting && !iclip) {              // 没有检视片段的近战武器：检视时固定在中段架势上，不让架势切换把刀带走
       for (let c = 0; c < 3; c++) pose.p[c] = R.p[c];
       quatSlerp(R.q, R.q, 0, pose.q);
       for (let c = 0; c < 6; c++) { pose.lh[c] = 0; pose.rh[c] = 0; }
@@ -8704,14 +8797,15 @@ function updateViewmodel(dt) {
     quatMul(bq, qo, v.root.quat || (v.root.quat = [0, 0, 0, 1]));
     v.root.rot[0] = v.baseRot[0]; v.root.rot[1] = v.baseRot[1]; v.root.rot[2] = v.baseRot[2];
     meleeHandsApply(v, pose);
-    if (v.rightHand) { v.rightHand.ikPole = pose.pr || null; v.rightHand.ikNat = 1; }      // 单手武器没有左手节点
-    if (v.leftHand) { v.leftHand.ikPole = pose.pl || null; v.leftHand.ikNat = 1; }
+    if (v.rightHand) { v.rightHand.ikPole = pose.pr || null; v.rightHand.ikNat = 1; v.rightHand.ikAnchor = pose.ar || null; }      // 单手武器没有左手节点
+    if (v.leftHand) { v.leftHand.ikPole = pose.pl || null; v.leftHand.ikNat = 1; v.leftHand.ikAnchor = pose.al || null; }
     // 记下当前实际姿态（视图空间绝对值），下一刀从它起手
     const ap = v.meleeApplied || (v.meleeApplied = newMeleePose());
     ap.p[0] = v.root.pos[0]; ap.p[1] = v.root.pos[1]; ap.p[2] = v.root.pos[2];
     ap.q[0] = v.root.quat[0]; ap.q[1] = v.root.quat[1]; ap.q[2] = v.root.quat[2]; ap.q[3] = v.root.quat[3];
     for (let c = 0; c < 6; c++) { ap.lh[c] = pose.lh[c]; ap.rh[c] = pose.rh[c]; }
     ap.pr = pose.pr; ap.pl = pose.pl;
+    ap.ar = pose.ar ? pose.ar.slice() : null; ap.al = pose.al ? pose.al.slice() : null;
   } else {
     v.root.pos[0] = damp(v.root.pos[0], px, rootEase, dt);
     v.root.pos[1] = damp(v.root.pos[1], py, rootEase, dt);
@@ -8724,6 +8818,10 @@ function updateViewmodel(dt) {
   if (inspecting) {
     const t = clamp(p.inspect.t / p.inspect.duration, 0, 1);
     const ch = getInspectChoreo(w, p.inspect);
+    if (clips && clips.inspect) {
+      // 片段式检视：刀的朝向和位置全在片段里，枢轴保持归零
+      for (let c = 0; c < 3; c++) { v.inspectPivot.rot[c] = v.inspectPivot.pos[c] = 0; }
+    } else {
     let pr = trackKey(t, ch.rot);
     // 整圈旋转折回 (-π, π]：旋转矩阵不变，检视结束时不会倒着转回去
     pr = [pr[0] - TAU * Math.round(pr[0] / TAU), pr[1] - TAU * Math.round(pr[1] / TAU), pr[2] - TAU * Math.round(pr[2] / TAU)];
@@ -8751,6 +8849,7 @@ function updateViewmodel(dt) {
     }
     if (ch.kind === 'cyl' && ch.cyl && v.cylinderPivot) {
       v.cylinderPivot.rot[1] = trackKeyLin(t, ch.cyl) * TAU;        // 拨转弹巢
+    }
     }
     p.inspectBlend = damp(p.inspectBlend, 1, 10, dt);
   } else {
