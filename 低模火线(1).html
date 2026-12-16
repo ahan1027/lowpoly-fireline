@@ -8048,7 +8048,7 @@ function evalMeleeClip(clip, t, from, out) {
   const K = clip.keys, n = K.length;
   // i = 这一段的终点关键姿势下标：第一段（起手姿态 → 第一个关键姿势）是 0，之后每段都是"上一个关键姿势 → 下一个关键姿势"
   let i = 0;
-  if (n > 1 && t >= K[0].t) { i = 1; while (i < n - 1 && t >= K[i + 1].t) i++; }
+  if (n > 1 && t >= K[0].t) { i = 1; while (i < n - 1 && t >= K[i].t) i++; }
   const b = K[i], a = i === 0 ? from : K[i - 1], t0 = i === 0 ? 0 : a.t;
   const u = b.t > t0 ? clamp((t - t0) / (b.t - t0), 0, 1) : 1;
   const e = easeSeg(u, b.e);
@@ -8250,14 +8250,30 @@ function meleeClipTemplates(AX, o) {
       kr(3.75, settle)] }
   ];
   INSPECT_CHOREOS.katana = insp.map(c => ({ dur: c.dur, clip: c }));      // 检视时长表跟着片段走
-  // —— 月影刀专属重击：过顶劈。刃口从举刀时的朝前上，转成顺着劈砍方向朝下；命中后顺势压到左下再抬回高位，
-  //    不再借用通用模板的"低处横刀"收势。片段停住后由 meleeIdlePose 平滑接回高位举刀。
-  const katHeavy = { dur: 0.75, hit: 0.24, keys: [
-    K(0.16, -45, 35, -90, [0.17, 0.00, -0.28], null, null, [2, 2.2]),
-    K(0.24, -18, -38, -95, [0.10, 0.00, -0.42], null, null, [1.5, 1]),
-    K(0.34, -40, -30, -75, [0.06, -0.08, -0.41], null, null, [1, 2.2]),
-    K(0.52, -64, -10, -10, [0.17, 0.11, -0.31], null, null, [1.6, 1.6])
-  ], cam: [[0.17, -2, 3.5, -2, -1], [0.24, 1.5, -7, 1, 2.5], [0.50, 0, -1.5, 0, 0.5], [0.75, 0, 0, 0, 0]] };
+  // —— 月影刀专属重击：双手下劈。举刀到右上（刀尖出画顶）→ 竖直劈过准星 → 顺势压到左下（刀背朝上、刃口朝下、刀面朝镜头）→ 抬回高位举刀。
+  //    不用 kPos 的"hFace + roll"写法：这里直接给刀背（局部 +y）的上方向 back，逐关键帧给全 ar/al/pr/pl/nr/nl（下劈时刃口朝下，架势的 HOLD 小臂方向不适用）。
+  const kBack = (t, yaw, pitch, back, wrist, rig, e) => {
+    const d = norm3(bladeDir(yaw, pitch));
+    const kk = back[0] * d[0] + back[1] * d[1] + back[2] * d[2];
+    const h = norm3([back[0] - d[0] * kk, back[1] - d[1] * kk, back[2] - d[2] * kk]);
+    const q = quatAim(AXK, d, h);
+    const w = quatRotate(q, KWR);
+    const p = [wrist[0] - SCL * w[0], wrist[1] - SCL * w[1], wrist[2] - SCL * w[2]];
+    return meleeClipKey(AXK, t, p, d, h, e, Object.assign({}, HOLD, rig));
+  };
+  const kPerp = (v, d) => { const kk = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return norm3([v[0] - d[0] * kk, v[1] - d[1] * kk, v[2] - d[2] * kk]); };
+  const kChopKey = (t, yaw, pitch, back, wrist, pr, pl, ar, al, e, raw, nlRaw) => {
+    const d = norm3(bladeDir(yaw, pitch));
+    const rig = { ar: ar.slice(), al: al.slice(), pr: raw ? norm3(pr) : kPerp(pr, d), pl: raw ? norm3(pl) : kPerp(pl, d) };
+    rig.nr = rig.pr; rig.nl = nlRaw ? norm3(nlRaw) : rig.pl;
+    return kBack(t, yaw, pitch, back, wrist, rig, e);
+  };
+  const katHeavy = { dur: 0.75, hit: 0.265, keys: [
+    kChopKey(0.17, 20, 52, [0.609, 0.317, 0.625], [0.16, 0.02, -0.40], [0.7, -0.4, -0.5], [-0.6, -0.7, 0.3], [0.25, -0.30, -0.24], [-0.02, -0.36, -0.22], [2, 2]),
+    kChopKey(0.265, -4, 13, [0.454, 0.877, 0.145], [0.05, -0.15, -0.46], [0.3, -0.9, 0.3], [-0.3, -0.9, 0.3], VIEW_SHOULDER['1'], VIEW_SHOULDER['-1'], [1.5, 1]),
+    kChopKey(0.36, -55, -28, [0, 1, 0.15], [-0.02, -0.14, -0.46], [0.6, -0.6, 0.3], [-0.5, -0.4, -1.0], VIEW_SHOULDER['1'], VIEW_SHOULDER['-1'], [1, 2.2], true, [-0.616, -0.725, -0.318]),
+    K(0.60, -69, -8, 0, [0.20, 0.17, -0.28], null, null, [1.6, 1.6])
+  ], cam: [[0.17, -2, 2.5, -1.5, -1], [0.27, 1.5, -6.5, 1, 2.5], [0.45, 0.5, -2.5, 0.5, 0.5], [0.72, 0, 0, 0, 0]] };
   MELEE_CLIPS.katana = Object.assign({ stances: { ready, low, high }, inspect: insp }, meleeClipTemplates(AXK, { ts: 1, th: 1, face: flat }), { heavy: [katHeavy] });
   // —— 其余近战：待机姿态沿用原来的（MELEE_VIEW_OVERRIDES 的 pos / rot），下段 / 上段由它俯仰推出来 ——
   const derived = (id, o) => {
@@ -8290,7 +8306,7 @@ function meleeIdlePose(v, clips, out, dt) {
   if (!r) return;
   r.t += dt;
   // 自然方向：停留的 0.22 秒里从片段里的（按手型静置方向）平滑升到架势的覆盖值，肘在画面底部慢慢归位
-  if (r.t <= 0.22) { out.p = r.pose.p.slice(); out.q = r.pose.q.slice(); out.lh = r.pose.lh.slice(); out.rh = r.pose.rh.slice(); out.pr = r.pose.pr; out.pl = r.pose.pl; if (r.pose.ar) out.ar = r.pose.ar.slice(); if (r.pose.al) out.al = r.pose.al.slice(); out.nr = clips.stances.ready.nr || null; out.nl = clips.stances.ready.nl || null; out.nm = (out.nr || out.nl) ? smoothstep(0, 0.22, r.t) : 0; return; }
+  if (r.t <= 0.22) { out.p = r.pose.p.slice(); out.q = r.pose.q.slice(); out.lh = r.pose.lh.slice(); out.rh = r.pose.rh.slice(); out.pr = r.pose.pr; out.pl = r.pose.pl; if (r.pose.ar) out.ar = r.pose.ar.slice(); if (r.pose.al) out.al = r.pose.al.slice(); out.nr = clips.stances.ready.nr || null; out.nl = clips.stances.ready.nl || null; const nm0 = r.pose.nm == null ? (r.pose.nr || r.pose.nl ? 1 : 0) : r.pose.nm, sb = smoothstep(0, 0.22, r.t), bn = (a, b) => (!a || !b) ? (a || b) : norm3([a[0] + (b[0] - a[0]) * sb, a[1] + (b[1] - a[1]) * sb, a[2] + (b[2] - a[2]) * sb]); out.nr = bn(r.pose.nr, out.nr); out.nl = bn(r.pose.nl, out.nl); out.nm = (out.nr || out.nl) ? nm0 + (1 - nm0) * sb : 0; return; }
   if (r.t >= 0.52) { v.meleeRest = null; return; }
   const u = smoothstep(0.22, 0.52, r.t);
   for (let c = 0; c < 3; c++) out.p[c] = r.pose.p[c] + (out.p[c] - r.pose.p[c]) * u;
