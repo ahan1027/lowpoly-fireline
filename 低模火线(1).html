@@ -9170,8 +9170,11 @@ function meleeClipTemplates(AX, o) {
   INSPECT_CHOREOS.katana = insp.map(c => ({ dur: c.dur, clip: c }));      // 检视时长表跟着片段走
   // —— 月影刀专属重击：双手下劈。举刀到右上（刀尖出画顶）→ 竖直劈过准星 → 不在准星高度停：顺着中线继续劈到画面下沿（刀镡落到约八成高处、刀尖出画底，刃口朝下前、刀背朝上后）
   //    → 双手收回身前、刀尖垂向左下 → 抬回高位举刀。
-  //    不用 kPos 的"hFace + roll"写法：这里直接给刀背（局部 +y）的上方向 back，逐关键帧给全 ar/al/pr/pl/nr/nl（下劈时刃口朝下，架势的 HOLD 小臂方向不适用）。
+  //    不用 kPos 的"hFace + roll"写法：这里直接给刀背（局部 +y）的上方向 back，逐关键帧给全两条手臂 ARM（下劈时刃口朝下，架势的 HOLD 肩位 / 小臂方向都不适用）。
   //    每个关键帧都必须写全 nr/nl：求值时缺写的帧会沿用"上一段"的自然方向，回势途中肘的位置会偏（左肘会凑到镜头前）。
+  //    肩锚点用真实肩位 VIEW_SHOULDER（回势中间姿势的左肩略向内），不要为了"够得着"把锚点抬到下巴附近：那样肘会被顶进画面，
+  //    左小臂变成横在画面下半部的一根粗棒、右小臂却是斜的，看上去两只手各动各的。真人双手举刀时两肘都垂在画面下沿以外，只看得到两段小臂从底部斜伸向握把。
+  //    pr / pl = 肘朝向（让肘垂到腕的下方），nr / nl = 该姿势下量出来的真实小臂方向（腕→肘）。
   const kBack = (t, yaw, pitch, back, wrist, rig, e) => {
     const d = norm3(bladeDir(yaw, pitch));
     const kk = back[0] * d[0] + back[1] * d[1] + back[2] * d[2];
@@ -9181,18 +9184,16 @@ function meleeClipTemplates(AX, o) {
     const p = [wrist[0] - SCL * w[0], wrist[1] - SCL * w[1], wrist[2] - SCL * w[2]];
     return meleeClipKey(AXK, t, p, d, h, e, Object.assign({}, HOLD, rig));
   };
-  const kPerp = (v, d) => { const kk = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return norm3([v[0] - d[0] * kk, v[1] - d[1] * kk, v[2] - d[2] * kk]); };
-  const kChopKey = (t, yaw, pitch, back, wrist, pr, pl, ar, al, e, raw, nlRaw) => {
-    const d = norm3(bladeDir(yaw, pitch));
-    const rig = { ar: ar.slice(), al: al.slice(), pr: raw ? norm3(pr) : kPerp(pr, d), pl: raw ? norm3(pl) : kPerp(pl, d) };
-    rig.nr = rig.pr; rig.nl = nlRaw ? norm3(nlRaw) : rig.pl;
+  const ARM = (pr, pl, nr, nl, ar, al) => ({ ar: ar || VIEW_SHOULDER['1'], al: al || VIEW_SHOULDER['-1'], pr, pl, nr, nl });   // 两条手臂：肩锚点默认 = 真实肩位
+  const kChopKey = (t, yaw, pitch, back, wrist, arm, e) => {
+    const rig = { ar: arm.ar.slice(), al: arm.al.slice(), pr: norm3(arm.pr), pl: norm3(arm.pl), nr: norm3(arm.nr), nl: norm3(arm.nl) };
     return kBack(t, yaw, pitch, back, wrist, rig, e);
   };
   const katHeavy = { dur: 0.75, hit: 0.255, keys: [
-    kChopKey(0.17, 20, 52, [0.609, 0.317, 0.625], [0.16, 0.02, -0.40], [0.7, -0.4, -0.5], [-0.6, -0.7, 0.3], [0.25, -0.30, -0.24], [-0.02, -0.36, -0.22], [2, 2]),
-    kChopKey(0.25, -5, 15, [0.454, 0.877, 0.145], [0.06, -0.12, -0.47], [0.3, -0.9, 0.3], [-0.3, -0.9, 0.3], VIEW_SHOULDER['1'], VIEW_SHOULDER['-1'], [1.5, 1]),
-    kChopKey(0.40, -25, -40, [0.3, 1, 0.4], [0.05, -0.11, -0.49], [0.5, -0.8, 0.2], [-0.5, -0.5, -0.7], VIEW_SHOULDER['1'], [-0.08, -0.40, -0.24], [1, 2.2], true, [-0.5, -0.6, -0.6]),
-    kChopKey(0.50, -45, -40, [0.2, 1, 0.6], [0.10, -0.08, -0.40], [0.9, -0.4, 0.1], [0.7, -0.5, -0.5], [0.235, -0.37, -0.15], [0, -0.33, -0.22], [1.2, 1.6], true),
+    kChopKey(0.17, 20, 52, [0.609, 0.317, 0.625], [0.16, -0.01, -0.40], ARM([0.6, -0.2, -0.75], [-0.6, -0.2, -0.75], [0.41, -0.91, -0.02], [-0.73, -0.65, -0.21]), [2, 2]),
+    kChopKey(0.25, -5, 15, [0.454, 0.877, 0.145], [0.06, -0.12, -0.47], ARM([0.3, -0.9, 0.3], [-0.3, -0.9, 0.3], [0.26, -0.97, -0.02], [0.12, -0.99, -0.02]), [1.5, 1]),
+    kChopKey(0.40, -25, -40, [0.3, 1, 0.4], [0.05, -0.11, -0.49], ARM([0.5, -0.8, 0.2], [-0.5, -0.5, -0.7], [0.55, -0.83, 0.09], [-0.55, -0.83, 0.01]), [1, 2.2]),
+    kChopKey(0.50, -45, -40, [0.2, 1, 0.6], [0.10, -0.08, -0.40], ARM([0.9, -0.4, 0.1], [0.2, -0.6, -0.85], [0.83, -0.53, 0.19], [-0.19, -0.85, -0.48], null, [-0.12, -0.42, -0.22]), [1.2, 1.6]),
     K(0.62, -69, -8, 0, [0.20, 0.17, -0.28], null, null, [1.6, 1.6])
   ], cam: [[0.17, -2, 2.5, -1.5, -1], [0.27, 1.5, -6.5, 1, 2.5], [0.45, 0.5, -2.5, 0.5, 0.5], [0.72, 0, 0, 0, 0]] };
   MELEE_CLIPS.katana = Object.assign({ stances: { ready, low, high }, inspect: insp }, meleeClipTemplates(AXK, { ts: 1, th: 1, face: flat }), { heavy: [katHeavy] });
